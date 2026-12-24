@@ -29,7 +29,16 @@ For each substantial handoff capture the actual prompt or exported agent plan, a
 Record commands, actual outputs or concise result, commit, and known failures.
 
 ## Actual time spent
-Start/end or duration per session, total focused time, and any excluded waiting time. Candidate must verify the final total.
+**Candidate timer: PAUSED** as of approximately 00:09 on 2026-12-25 (Asia/Jerusalem), at my request. Resume only when I return to focused project work. Overnight time is excluded even if an agent continues independently.
+
+| Session | Local time | Candidate time | Notes |
+| --- | --- | --- | --- |
+| Initial planning and review | Dec 24 ~23:19 to Dec 25 ~00:09 | Pending confirmation | First task upload to pause gives an observed window of about 50 minutes. I did not start a stopwatch. Exclude any unattended intervals before counting focused minutes. |
+| Overnight break | Dec 25 ~00:09 until explicit return | 0 min | The local Claude Code architecture session was still running at the pause. Its completion time and checks have not been verified. |
+
+At resume, record the actual return timestamp as the start of a new session. Sum only focused intervals, counting overlapping activity once. Report any unmeasured periods as estimates. Keep agent runtime separate. The 5–6 hour target is a planning guide.
+
+The [implementation handoff](docs/IMPLEMENTATION_HANDOFF.md) was prepared by ChatGPT during the pause. It contains draft prompts and a verification checklist. Distribution and execution remain pending review of the actual scaffold.
 
 ## Architecture review and handoff (2026-12-24 to 2026-12-25)
 

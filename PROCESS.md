@@ -30,3 +30,59 @@ Record commands, actual outputs or concise result, commit, and known failures.
 
 ## Actual time spent
 Start/end or duration per session, total focused time, and any excluded waiting time. Candidate must verify the final total.
+
+## Architecture review and handoff (2026-12-24 to 2026-12-25)
+
+### Why I chose multiple coding agents
+
+I could have completed the assignment with one or two models. I chose to use several so I could show how I coordinate independent contributions, review one model's proposal with another, and take responsibility for the integrated result. The brief leaves the number of coding models to me. The two agents required inside the application have separate jobs: extracting facts and assessing risk.
+
+Each handoff costs time. I decided to agree on shared TypeScript contracts before parallel implementation, assign each module a single owner, and use separate Git worktrees for concurrent changes. I will judge the approach by whether the components work together and how much rework the handoffs require.
+
+### What happened so far
+
+| Step | Status | Evidence or next check |
+| --- | --- | --- |
+| 1. Requirements | Complete | I confirmed the full-stack/pipeline track and reviewed the brief and ten sample emails with ChatGPT. |
+| 2. Repository | Complete | I created an isolated repository and pushed the initial planning commit `95a1c44` to the private GitHub repository. |
+| 3. Initial design | Complete | ChatGPT drafted the architecture and work plan. I asked for a separate review before coding. |
+| 4. Architecture review | Complete | Claude Code returned an architecture review. I shared it with ChatGPT for a second review and sent the revised instructions to Claude. |
+| 5. Contract freeze | In progress | I authorized the scaffold, shared contracts and verification. I still need to review the resulting files and build output. |
+| 6. Assign implementation tasks | Planned | Confirm ownership against the agreed contracts and issue the individual prompts. |
+| 7. Parallel development | Planned | Record each agent's prompt, changes, checks and unresolved issues at handoff. |
+| 8. Integration and tests | Planned | Check a complete email flow and a failure of Agent B after a successful extraction. |
+| 9. Submission | Planned | Verify clean setup, review the evidence and report actual focused time. |
+
+### Where I intervened
+
+My first instruction to Claude Code included this constraint:
+
+> Review the proposed architecture critically against the assignment requirements, evaluation criteria, and 5–6 hour time box.
+>
+> Identify gaps, risks, unnecessary complexity, and improvements. Propose clear module boundaries, shared contracts, and an implementation plan suitable for multiple coding agents working in parallel.
+>
+> Do not implement any application code yet.
+
+After the review, I sent Claude a narrower implementation scope. These are excerpts from the follow-up prompt:
+
+> - Fixture mode must be explicitly enabled and clearly labeled. Never fabricate analysis for new emails.
+> - Prefer strict JSON parsing before controlled recovery.
+> - Never merge entities using partial account numbers.
+> - Preserve valid Agent A output when Agent B fails.
+
+These choices affect what a reviewer sees. For example, if extraction succeeds and risk analysis times out, the original message and extracted facts should remain visible. The UI must distinguish an unavailable assessment from a successful assessment with risk level `none`.
+
+I also asked Claude to correct the schedule. The proposed phase estimates add up to 420 minutes if run sequentially. That estimate is separate from my actual focused time, which remains to be recorded.
+
+### Agreed division of work
+
+| Owner | Responsibility |
+| --- | --- |
+| Candidate | Approve scope, review contracts, resolve disagreements and verify the integrated product |
+| ChatGPT Astra | Review design decisions and consolidate the process record from evidence |
+| Claude Code, architecture session | Define shared interfaces, scaffold the project and coordinate integration |
+| Codex | Implement ingestion, persistence and the HTTP API |
+| Antigravity | Implement the LLM adapter, extraction, risk analysis and failure handling |
+| Claude Code, separate frontend session | Implement responsive inbox and detail views, then the optional graph if time allows |
+
+The implementation assignments describe the plan at this checkpoint. Each handoff will record what actually ran and any changes to these responsibilities.

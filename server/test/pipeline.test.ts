@@ -428,6 +428,70 @@ describe('pipeline orchestrator', () => {
     expect(counts()).toEqual({ extractionCalls: 2, assessmentCalls: 1, totalCalls: 3 });
   });
 
+  it.each(['success', 'bad graph', 'invalid JSON', 'second rejection'])(
+    'retries just B after Groq rejects generated JSON, then handles %s',
+    async (outcome) => {
+      const { storage, records } = createFakeStorage([makeMail(), makeMail('E002')]);
+      const payloads: Array<{ response_format?: unknown; messages: unknown }> = [];
+      const fetchFn = vi.fn<typeof fetch>(async (_url, init) => {
+        payloads.push(JSON.parse(String(init?.body)));
+        const step = payloads.length;
+        if (step === 2 || (step === 3 && outcome === 'second rejection')) {
+          return Response.json({ error: {
+            code: 'json_validate_failed', message: 'private mail', failed_generation: 'secret output',
+          } }, { status: 400 });
+        }
+        const result = step === 1 || step === 4 ? sampleExtraction : sampleAssessment;
+        let content = JSON.stringify(result);
+        if (step === 3 && outcome === 'bad graph') {
+          content = JSON.stringify({ ...sampleAssessment, entities: [] });
+        }
+        if (step === 3 && outcome === 'invalid JSON') content = 'no JSON';
+        return Response.json({ choices: [{ message: { content } }] });
+      });
+      const provider = new OpenAICompatProvider({ name: 'groq', baseUrl: 'http://test.invalid', model: 'test', fetchFn });
+      const pipeline = createPipeline(storage, provider);
+      await pipeline.processOne('E001');
+      expect(payloads).toHaveLength(3);
+      expect(payloads.map(p => p.response_format)).toEqual([{ type: 'json_object' }, { type: 'json_object' }, undefined]);
+      expect(payloads[2].messages).toEqual(payloads[1].messages);
+      const run = records.get('E001')!.run;
+      expect(run.extraction).toEqual(sampleExtraction);
+      if (outcome === 'success') {
+        expect(run.status).toBe('completed');
+        expect(run.risk?.level).toBe('high');
+      } else {
+        expect(run.status).toBe('failed');
+        expect(run.risk).toBeNull();
+        expect(run.error).toMatchObject({ stage: 'assessment', code: 'invalid_model_output' });
+        expect(JSON.stringify(run.error)).not.toMatch(/private mail|secret output/);
+      }
+      await pipeline.processOne('E002');
+      expect(payloads.slice(3).map(p => p.response_format)).toEqual([{ type: 'json_object' }, { type: 'json_object' }]);
+    },
+  );
+
+  it.each([
+    [400, 'context_length_exceeded', 'HTTP 400, model context limit exceeded'],
+    [422, 'untrusted_secret', 'HTTP 422'],
+  ] as const)('reports safe assessment diagnostics for HTTP %i without retrying', async (status, code, detail) => {
+    const { storage, records } = createFakeStorage([makeMail()]);
+    const fetchFn = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: JSON.stringify(sampleExtraction) } }] }))
+      .mockResolvedValueOnce(Response.json({
+        error: { code, message: 'private mail', failed_generation: 'sensitive output' },
+      }, { status }));
+    const provider = new OpenAICompatProvider({ name: 'groq', baseUrl: 'http://test.invalid', model: 'test', fetchFn });
+    await createPipeline(storage, provider).processOne('E001');
+    const run = records.get('E001')!.run;
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(run.extraction).toEqual(sampleExtraction);
+    expect(run.error).toEqual({
+      stage: 'assessment', code: 'llm_invalid_request', retryable: false,
+      message: `LLM provider rejected the request (${detail}).`,
+    });
+  });
+
   it('does not retry auth, invalid_request, or response_too_large errors', async () => {
     const nonRetryable: Array<{ kind: LlmError['kind']; code: string }> = [
       { kind: 'auth', code: 'llm_auth_error' },

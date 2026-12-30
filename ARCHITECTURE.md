@@ -105,6 +105,11 @@ adapter works.
   response is invalid — no field repair, no guessing. Salvage is recorded.
 - **At most one retry**, only for transient errors or a single invalid response. Never
   for auth, retired model, invalid request or a fixture miss.
+- **Provider JSON validation.** Groq HTTP 400 with `json_validate_failed` means
+  generation failed validation. If the stage has a retry left, that request omits
+  `response_format` and uses the same prompt, model and local validators. Each
+  subsequent stage starts in JSON mode. Other request rejections expose only the
+  HTTP status and a fixed description for recognized errors.
 - **Provenance on every stored result:** mode (`llm` / `fixture` / `unavailable`),
   provider, model, prompt version, contract version.
 - **Fallback with no key:** the inbox, ingestion, storage, detail view and error states

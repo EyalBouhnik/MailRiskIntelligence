@@ -44,7 +44,7 @@ The command makes no model calls. Its count tells you how many messages went bac
 - React and TypeScript use custom hooks for inbox and detail requests. Plain CSS with shared design tokens keeps the two layouts consistent without a UI framework.
 - Express normalizes inputs into one mail format. A transaction inserts both the message and its queued run. The server responds with HTTP 202. The inbox polls every two seconds while work is active.
 - A single worker reads queued messages from SQLite. Agent A extracts facts from untrusted email text. The worker validates and saves them before Agent B assesses risk and builds a message-level graph. Zod checks the API and model outputs, including relationship endpoints.
-- A stage gets one retry for a transient error or invalid output. Each model request has a 30-second timeout. If B fails, the extraction remains available. Restarting requeues interrupted work. Completed assessments are protected against accidental retries.
+- A stage gets one retry for a transient error or invalid output. Each model request has a 30-second timeout. If Groq rejects generated JSON, the retry omits the provider format hint and still validates the result locally. If B fails, the extraction remains available. **Retry analysis** starts a new run from extraction for that email. Restarting requeues interrupted work. Completed assessments are protected against accidental retries.
 - The storage interface keeps SQL out of the API and agents. A local database and serial worker simplify setup for this mailbox size. Multiple worker processes would require coordinated job claims.
 
 ## Verification and limitations

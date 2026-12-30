@@ -187,7 +187,7 @@ Each handoff costs time. I decided to agree on shared TypeScript contracts befor
 | 5. Contract freeze | Reviewed | Phase 0 (98137ec) includes shared DTOs, ports, SQL and UI stubs. Claude reported a successful build and nine tests. ChatGPT separately exercised the SQL schema in memory. |
 | 6. Assign implementation tasks | Complete | I created three worktrees from the same commit and sent each agent its own prompt. |
 | 7. Parallel development | Complete | BE-1 `c3913ce`, FE-1 `1b8829c` and BE-2 `e54ecea` integrated. |
-| 8. Integration and tests | In progress | Integrated tests passed with a local model stub. Live Groq run pending. |
+| 8. Integration and tests | In progress | Eight live verdicts. Two invoice assessments reproduced a Groq JSON generation error. Live verification of the fix remains open. |
 | 9. Submission | Planned | Verify clean setup, review the evidence and report actual focused time. |
 
 ### Where I intervened
@@ -304,3 +304,13 @@ I asked ChatGPT to make the six overview cards clickable and adapt the interacti
 ChatGPT added three UI tests for switching and clearing filters, empty results, focus and live queue changes. The build and all 114 tests passed (76 server, 38 web). Chromium checks covered touch and keyboard input, the detail view, returning to the list and opening the add form at 320, 390, 540, 768, 1024 and 1366 pixels. The initial 768-pixel layout split a label mid-word. Switching to three columns there kept the label intact.
 
 In the same check, a local simulated provider received 20 calls for ten messages. Restarting the server with the same SQLite file and exercising the filters added zero calls. The test verified persistence and UI behavior independently of live Groq availability.
+
+### Invoice assessment investigation (2026-12-30)
+
+I paused UI work after the filter showed two remaining failures. Eight messages had a verdict (five high, one medium, one low, one with no risk found). I asked whether the supplied data contained a deliberate edge case. Both failures involved the same vendor. The newer invoice references the older one and asks for a larger payment to a different account. ChatGPT compared the supplied data with the repository copy and checked that the ten messages and four attachment texts reached the extraction prompt intact. The data provides a useful test of payment changes. There was no evidence of a hidden instruction causing the failure.
+
+I queried the local API. E004 and E009 both had a saved extraction and an assessment error classified as `llm_invalid_request`. I then ran a diagnostic that submitted only those saved extractions to Agent B, 15 seconds apart, without changing the database. Both calls returned HTTP 400 with `json_validate_failed`. Neither returned a failed generation to inspect. This reproduces a JSON validation failure, but does not establish which field caused it.
+
+ChatGPT clarified the formatting of identifiers and bank details in the assessment prompt. The orchestrator now treats this specific Groq response as invalid output. Its single retry omits the provider format hint for that request. Local JSON parsing, schema validation and graph checks still apply. Ordinary request errors remain terminal. No invoice-specific logic or preselected risk verdict was added.
+
+The build and 120 tests passed (82 server, 38 web). A separate local HTTP simulation returned the same rejection for both invoice assessments, then valid test responses on retry. SQLite stored ten completed runs after ten extractions and twelve assessments. Tests also covered a second rejection, malformed JSON and invalid graph edges. Live verification of the updated code is still pending.

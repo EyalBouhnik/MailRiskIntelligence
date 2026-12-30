@@ -17,7 +17,7 @@ import {
   type ExtractionResult,
 } from '@mri/contracts';
 
-export const PROMPT_VERSION = '1.0.0';
+export const PROMPT_VERSION = '1.0.1';
 
 export const EXTRACTION_SYSTEM_PROMPT = [
   'You are Agent A (Extraction Agent) for Arcline Mail Risk Intelligence.',
@@ -76,7 +76,9 @@ export const RISK_SYSTEM_PROMPT = [
   `- Suggested risk tags (lower-kebab-case, max 40 chars, max 12 tags; you may add new tags in exact lower-kebab-case): ${SUGGESTED_RISK_TAGS.join(', ')}.`,
   `- Suggested relationship types (lower_snake_case, max 48 chars, max 80 edges; you may add new types in exact lower_snake_case): ${SUGGESTED_RELATIONSHIP_TYPES.join(', ')}.`,
   '',
-  'ENTITY NORMALIZATION RULES:',
+  'FORMAT AND ENTITY NORMALIZATION RULES:',
+  '- All non-null scalar values are double-quoted JSON strings. Escape quotes inside evidence. Keep identifiers as text, including any leading zeros.',
+  '- A routing number identifies a bank. Never use it as an account number. Distinguish previous and requested payment details when both are given.',
   '- person: normalizedValue is exact lowercased email address when known, else null.',
   '- organization: normalizedValue is exact lowercased domain when known, else null.',
   '- account: normalizedValue is digits-only full account number ONLY when at least 8 digits are explicitly present; partial/masked accounts (e.g., "ending 6621", "****9902") MUST have normalizedValue = null.',

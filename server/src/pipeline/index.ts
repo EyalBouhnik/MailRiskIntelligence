@@ -34,6 +34,8 @@ import {
   executeExtractionAgent,
   executeRiskAgent,
 } from '../agents/index.js';
+import { JsonGenerationError, OpenAICompatProvider } from '../llm/openaiCompat.js';
+import { ProviderRejection } from '../llm/providerRejection.js';
 import { RateLimitError } from '../llm/rateLimitError.js';
 
 export interface PipelineOptions {
@@ -79,6 +81,9 @@ function buildProvenance(
 }
 
 function mapErrorToPipelineError(stage: ProcessingStage, error: unknown): PipelineError {
+  if (error instanceof JsonGenerationError) {
+    return { stage, code: 'invalid_model_output', message: error.message, retryable: true };
+  }
   if (error instanceof LlmError) {
     switch (error.kind) {
       case 'transient': {
@@ -126,7 +131,7 @@ function mapErrorToPipelineError(stage: ProcessingStage, error: unknown): Pipeli
         return {
           stage,
           code: 'llm_invalid_request',
-          message: 'LLM provider rejected the request.',
+          message: error instanceof ProviderRejection ? error.message : 'LLM provider rejected the request.',
           retryable: false,
         };
       case 'response_too_large':
@@ -271,7 +276,7 @@ class MailPipeline implements Pipeline, PipelineRunner {
     }
   }
 
-  private async runWithRetry<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  private async runWithRetry<T>(fn: (provider: LlmProvider, signal: AbortSignal) => Promise<T>): Promise<T> {
     const maxAttempts = 1 + Math.max(0, this.maxRetries);
     let lastError: unknown;
 
@@ -301,7 +306,10 @@ class MailPipeline implements Pipeline, PipelineRunner {
       }, this.requestTimeoutMs);
 
       try {
-        return await fn(attemptController.signal);
+        const provider = lastError instanceof JsonGenerationError && this.provider instanceof OpenAICompatProvider
+          ? this.provider.withoutJsonMode()
+          : this.provider;
+        return await fn(provider, attemptController.signal);
       } catch (error) {
         // Normalize a pipeline-level timeout into a transient timeout LlmError.
         if (timedOut && !this.stopping) {
@@ -377,8 +385,8 @@ class MailPipeline implements Pipeline, PipelineRunner {
     this.storage.setStatus(mailId, 'extracting');
     let extractionExecution;
     try {
-      extractionExecution = await this.runWithRetry((signal) =>
-        executeExtractionAgent(this.provider, record.mail, signal),
+      extractionExecution = await this.runWithRetry((provider, signal) =>
+        executeExtractionAgent(provider, record.mail, signal),
       );
     } catch (error) {
       if (this.stopping && this.shutdownController.signal.aborted) {
@@ -415,8 +423,8 @@ class MailPipeline implements Pipeline, PipelineRunner {
     this.storage.setStatus(mailId, 'assessing');
     let assessmentExecution;
     try {
-      assessmentExecution = await this.runWithRetry((signal) =>
-        executeRiskAgent(this.provider, extractionExecution.result, signal),
+      assessmentExecution = await this.runWithRetry((provider, signal) =>
+        executeRiskAgent(provider, extractionExecution.result, signal),
       );
     } catch (error) {
       if (this.stopping && this.shutdownController.signal.aborted) {

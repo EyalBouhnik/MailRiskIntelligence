@@ -12,6 +12,7 @@ import {
 } from '@mri/contracts';
 import type { LlmProvider, LlmRequest, LlmResponse } from '../ports/index.js';
 import { LlmError } from '../ports/index.js';
+import { ProviderRejection } from './providerRejection.js';
 import { RateLimitError } from './rateLimitError.js';
 
 export interface OpenAICompatProviderOptions {
@@ -132,6 +133,13 @@ async function tryExtractErrorCode(response: Response): Promise<string | null> {
   }
 }
 
+// Groq rejected generated JSON before it could reach our normal response parser.
+export class JsonGenerationError extends LlmError {
+  constructor() {
+    super('transient', 'Groq could not validate the generated JSON (HTTP 400).');
+  }
+}
+
 export class OpenAICompatProvider implements LlmProvider {
   readonly name: string;
   readonly model: string;
@@ -159,7 +167,20 @@ export class OpenAICompatProvider implements LlmProvider {
     this.fetchFn = options.fetchFn ?? fetch;
   }
 
-  async complete(request: LlmRequest, signal: AbortSignal): Promise<LlmResponse> {
+  // Only this attempt omits the provider format hint. Keep the same model, prompt,
+  // timeout and size limits. The agent still parses JSON and validates the result.
+  withoutJsonMode(): LlmProvider {
+    return {
+      name: this.name, model: this.model, mode: this.mode, configured: this.configured,
+      complete: (request, signal) => this.send(request, signal, false),
+    };
+  }
+
+  complete(request: LlmRequest, signal: AbortSignal): Promise<LlmResponse> {
+    return this.send(request, signal, this.jsonMode);
+  }
+
+  private async send(request: LlmRequest, signal: AbortSignal, jsonMode: boolean): Promise<LlmResponse> {
     if (signal.aborted) {
       throw new LlmError('transient', 'LLM request was aborted.');
     }
@@ -193,7 +214,7 @@ export class OpenAICompatProvider implements LlmProvider {
         ],
         temperature: 0,
       };
-      if (this.jsonMode) {
+      if (jsonMode) {
         payload.response_format = { type: 'json_object' };
       }
 
@@ -301,7 +322,10 @@ export class OpenAICompatProvider implements LlmProvider {
       throw new LlmError('model_unavailable', 'Configured LLM model is unavailable.');
     }
 
-    throw new LlmError('invalid_request', 'LLM provider rejected the request.');
+    if (this.name === 'groq' && status === 400 && errorCode === 'json_validate_failed') {
+      throw new JsonGenerationError();
+    }
+    throw new ProviderRejection(status, errorCode);
   }
 }
 

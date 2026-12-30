@@ -459,6 +459,20 @@ describe('pipeline orchestrator', () => {
     expect(hitRun.provenance?.model).toBe('recorded-model');
   });
 
+  it('stops before Agent B and leaves a terminal status if extraction cannot be stored', async () => {
+    const { storage, records } = createFakeStorage([makeMail('E001')]);
+    storage.saveExtraction = () => { throw new Error('simulated write failure'); };
+    const { provider, counts } = createScriptedProvider(async () => ({
+      text: JSON.stringify(sampleExtraction), mode: 'llm', provider: 'test', model: 'm',
+    }));
+
+    await createPipeline(storage, provider).processOne('E001');
+    expect(counts().assessmentCalls).toBe(0);
+    expect(records.get('E001')!.run).toMatchObject({
+      status: 'failed', error: { stage: 'persistence', code: 'persistence_error' },
+    });
+  });
+
   it('records persistence failure while preserving extraction if saveAssessment throws', async () => {
     const { storage, records } = createFakeStorage([makeMail('E001')]);
     storage.saveAssessment = () => {

@@ -240,8 +240,8 @@ class MailPipeline implements Pipeline, PipelineRunner {
       let claimable: string[];
       try {
         claimable = this.storage.claimableMailIds().filter((id) => !failedInDrain.has(id));
-      } catch (error) {
-        console.error('[pipeline] failed to read claimable mails:', error instanceof Error ? error.message : 'unknown error');
+      } catch {
+        console.error('[pipeline] failed to read queued messages');
         break;
       }
 
@@ -254,12 +254,9 @@ class MailPipeline implements Pipeline, PipelineRunner {
       this.busy = true;
       try {
         await this.processOne(mailId);
-      } catch (error) {
+      } catch {
         failedInDrain.add(mailId);
-        console.error(
-          `[pipeline] unexpected error processing mail ${mailId}:`,
-          error instanceof Error ? error.message : 'unknown error',
-        );
+        console.error('[pipeline] unexpected storage error processing message', mailId);
       } finally {
         this.busy = false;
       }
@@ -380,7 +377,17 @@ class MailPipeline implements Pipeline, PipelineRunner {
       extractionExecution.provider ?? this.provider.name,
       extractionExecution.model ?? this.provider.model,
     );
-    this.storage.saveExtraction(mailId, extractionExecution.result);
+    try {
+      this.storage.saveExtraction(mailId, extractionExecution.result);
+    } catch {
+      this.storage.saveFailure(mailId, {
+        stage: 'persistence',
+        code: 'persistence_error',
+        message: 'Failed to save extracted facts.',
+        retryable: false,
+      }, extractionProvenance);
+      return;
+    }
 
     // Stage 2: Agent B (Risk & Graph)
     this.storage.setStatus(mailId, 'assessing');

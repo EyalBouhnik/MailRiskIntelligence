@@ -429,6 +429,26 @@ describe('FixtureProvider and NullProvider', () => {
     });
   });
 
+  it('keeps the Groq key out of requests after a switch to Ollama', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      makeJsonResponse({ choices: [{ message: { content: '{}' } }] }),
+    );
+    try {
+      vi.stubEnv('LLM_PROVIDER', 'ollama');
+      vi.stubEnv('LLM_API_KEY', 'test-only-groq-key');
+      vi.stubGlobal('fetch', fetchMock);
+      vi.resetModules();
+      const { createLlmProvider } = await import('../src/llm/index.js');
+      await createLlmProvider().complete(sampleRequest, new AbortController().signal);
+      expect(new Headers(fetchMock.mock.calls[0]![1]?.headers).has('authorization')).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
+  // An explicit empty value prevents dotenv from reloading the developer's local key.
   it('createLlmProvider selects NullProvider when key is missing, FixtureProvider for fixture, and OpenAICompatProvider for ollama', async () => {
     const prevProvider = process.env.LLM_PROVIDER;
     const prevKey = process.env.LLM_API_KEY;
@@ -442,7 +462,7 @@ describe('FixtureProvider and NullProvider', () => {
 
     try {
       process.env.LLM_PROVIDER = 'groq';
-      delete process.env.LLM_API_KEY;
+      process.env.LLM_API_KEY = '';
       vi.resetModules();
       let mod = await import('../src/llm/index.js');
       expect(mod.createLlmProvider().configured).toBe(false);
@@ -456,14 +476,14 @@ describe('FixtureProvider and NullProvider', () => {
       expect(mod.createLlmProvider().mode).toBe('unavailable');
 
       process.env.LLM_PROVIDER = 'fixture';
-      delete process.env.LLM_API_KEY;
+      process.env.LLM_API_KEY = '';
       vi.resetModules();
       mod = await import('../src/llm/index.js');
       expect(mod.createLlmProvider().configured).toBe(true);
       expect(mod.createLlmProvider().mode).toBe('fixture');
 
       process.env.LLM_PROVIDER = 'ollama';
-      delete process.env.LLM_API_KEY;
+      process.env.LLM_API_KEY = '';
       vi.resetModules();
       mod = await import('../src/llm/index.js');
       expect(mod.createLlmProvider().configured).toBe(true);

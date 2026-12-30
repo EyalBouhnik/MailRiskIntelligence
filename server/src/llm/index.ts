@@ -59,7 +59,8 @@ export function createLlmProvider(): LlmProvider {
       name: 'ollama',
       baseUrl,
       model,
-      apiKey: apiKey?.trim() || null,
+      // A Groq key may still be present after switching to local inference.
+      apiKey: null,
     });
   }
 

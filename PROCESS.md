@@ -187,7 +187,7 @@ Each handoff costs time. I decided to agree on shared TypeScript contracts befor
 | 5. Contract freeze | Reviewed | Phase 0 (98137ec) includes shared DTOs, ports, SQL and UI stubs. Claude reported a successful build and nine tests. ChatGPT separately exercised the SQL schema in memory. |
 | 6. Assign implementation tasks | Complete | I created three worktrees from the same commit and sent each agent its own prompt. |
 | 7. Parallel development | Complete | BE-1 `c3913ce`, FE-1 `1b8829c` and BE-2 `e54ecea` integrated. |
-| 8. Integration and tests | In progress | Eight live verdicts. Two invoice assessments reproduced a Groq JSON generation error. Live verification of the fix remains open. |
+| 8. Integration and tests | In progress | Nine live verdicts. E009 completed on retry. E004 still needs verification. See the [invoice investigation](#invoice-assessment-investigation-2026-12-30). |
 | 9. Submission | Planned | Verify clean setup, review the evidence and report actual focused time. |
 
 ### Where I intervened
@@ -295,7 +295,7 @@ The review prompted two runtime changes in `4f40e6d`. The local Ollama adapter o
 | Local simulation | A controlled HTTP server reproduced two completed messages and eight throttled ones. The command requeued eight, then zero when repeated immediately. After the simulated limit was lifted, sixteen calls processed the eight messages with shortened test intervals. Both original results were unchanged. |
 | Live recovery | I ran `npm run retry:limited`. It reported eight requeued Groq seed failures with code `llm_rate_limited`. The output showed failures during both extraction (e.g. E003) and assessment (e.g. E004). E001 and E002 remained completed. I restarted the application with the same model and SQLite database. |
 
-**Live progress.** The inbox went from two to seven assessed messages (four high, one medium, one low and one with no risk found). At the next check two messages had no assessment and one was still processing. E004 showed a different failure on its second run. Agent A's extraction was visible, but the assessment returned `llm_invalid_request`. The application maps multiple provider responses to this code, so the original HTTP status and specific cause could not be inferred from the UI. This is a separate investigation from rate limiting. A final ten-message result is still pending.
+**Live progress.** The inbox went from two to seven assessed messages (four high, one medium, one low and one with no risk found). At the next check two messages had no assessment and one was still processing. E004 showed a different failure on its second run. Agent A's extraction was visible, but the assessment returned `llm_invalid_request`. The application maps multiple provider responses to this code, so the original HTTP status and specific cause could not be inferred from the UI. This is a separate investigation from rate limiting. The later invoice investigation records the next check.
 
 ### Inbox filters and mobile review (2026-12-30)
 
@@ -311,6 +311,12 @@ I paused UI work after the filter showed two remaining failures. Eight messages 
 
 I queried the local API. E004 and E009 both had a saved extraction and an assessment error classified as `llm_invalid_request`. I then ran a diagnostic that submitted only those saved extractions to Agent B, 15 seconds apart, without changing the database. Both calls returned HTTP 400 with `json_validate_failed`. Neither returned a failed generation to inspect. This reproduces a JSON validation failure, but does not establish which field caused it.
 
-ChatGPT clarified the formatting of identifiers and bank details in the assessment prompt. The orchestrator now treats this specific Groq response as invalid output. Its single retry omits the provider format hint for that request. Local JSON parsing, schema validation and graph checks still apply. Ordinary request errors remain terminal. No invoice-specific logic or preselected risk verdict was added.
+**Why the original error was misleading.** The HTTP adapter grouped the provider's JSON validation failure with permanent request errors. That classification stopped the orchestrator before it could retry the failed stage. This happened separately from the earlier HTTP 429 rate limit.
 
-The build and 120 tests passed (82 server, 38 web). A separate local HTTP simulation returned the same rejection for both invoice assessments, then valid test responses on retry. SQLite stored ten completed runs after ten extractions and twelve assessments. Tests also covered a second rejection, malformed JSON and invalid graph edges. Live verification of the updated code is still pending.
+**One hypothesis.** Both invoices contain the routing identifier `044000037`. JSON permits `"044000037"` as a string. An unquoted number with those leading zeros would fail parsing. I asked ChatGPT to record the distinction because the provider returned no rejected text to check. The identifier remains a possible trigger, not a confirmed cause.
+
+**First change.** ChatGPT clarified the formatting of identifiers and bank details in the [assessment prompt](server/src/agents/prompts.ts). The orchestrator now treats this specific Groq response as invalid output. Its single retry omits the provider format hint for that request. Local JSON parsing, schema validation and graph checks still apply. Ordinary request errors remain terminal. No invoice-specific logic or preselected risk verdict was added.
+
+**Controlled verification.** The build and 120 tests passed (82 server, 38 web). A separate local HTTP simulation returned the same rejection for both invoice assessments, then valid test responses on retry. SQLite stored ten completed runs after ten extractions and twelve assessments. Tests also covered a second rejection, malformed JSON and invalid graph edges.
+
+**Live recheck.** I selected **Retry analysis** for the two invoices. The inbox showed E004 assessing while E009 waited in the queue. E004 then failed on its third run with `invalid_model_output`. The local parser could not read the risk response as JSON. Agent A’s extraction remained visible and the app withheld the risk verdict. E009 subsequently completed with a low-risk assessment. With the queue empty, nine of ten messages had verdicts (five high, one medium, two low and one with no risk found). E004 remained unassessed. The attempt counter records whole runs, so it does not tell us how many provider calls each stage made.

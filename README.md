@@ -39,12 +39,18 @@ If an email reports `llm_rate_limited`, check the retry time in the message deta
 
 The command makes no model calls. Its count tells you how many messages went back into the queue. Running it again before restarting should requeue zero. At the default 15-second interval, eight messages need roughly four minutes for sixteen calls, with extra time for any retries or provider delays. See [rate control](ARCHITECTURE.md#single-worker-rate-control) for configuration and tradeoffs.
 
+### When an assessment fails
+
+Open the message and check the stage and reason. If **Assessment** failed, you can still compare Agent A’s extracted facts with the original message. **Not assessed** means the reviewer has no verdict. **No risk found** means a completed assessment returned the level `none`.
+
+For a response that fails JSON validation, the worker can retry just the failed stage once. **Retry analysis** starts a new run for that message, including extraction. Use it after correcting the cause. The rate-limit command skips these errors. See the [two-invoice investigation](PROCESS.md#invoice-assessment-investigation-2026-12-30) for the observed behavior and test results.
+
 ## How it works
 
 - React and TypeScript use custom hooks for inbox and detail requests. Plain CSS with shared design tokens keeps the two layouts consistent without a UI framework.
 - Express normalizes inputs into one mail format. A transaction inserts both the message and its queued run. The server responds with HTTP 202. The inbox polls every two seconds while work is active.
 - A single worker reads queued messages from SQLite. Agent A extracts facts from untrusted email text. The worker validates and saves them before Agent B assesses risk and builds a message-level graph. Zod checks the API and model outputs, including relationship endpoints.
-- A stage gets one retry for a transient error or invalid output. Each model request has a 30-second timeout. If Groq rejects generated JSON, the retry omits the provider format hint and still validates the result locally. If B fails, the extraction remains available. **Retry analysis** starts a new run from extraction for that email. Restarting requeues interrupted work. Completed assessments are protected against accidental retries.
+- A stage gets one retry for a transient error or invalid output. Each model request has a 30-second timeout. Restarting requeues interrupted work. Completed assessments are protected against accidental retries.
 - The storage interface keeps SQL out of the API and agents. A local database and serial worker simplify setup for this mailbox size. Multiple worker processes would require coordinated job claims.
 
 ## Verification and limitations

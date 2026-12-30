@@ -105,11 +105,6 @@ adapter works.
   response is invalid — no field repair, no guessing. Salvage is recorded.
 - **At most one retry**, only for transient errors or a single invalid response. Never
   for auth, retired model, invalid request or a fixture miss.
-- **Provider JSON validation.** Groq HTTP 400 with `json_validate_failed` means
-  generation failed validation. If the stage has a retry left, that request omits
-  `response_format` and uses the same prompt, model and local validators. Each
-  subsequent stage starts in JSON mode. Other request rejections expose only the
-  HTTP status and a fixed description for recognized errors.
 - **Provenance on every stored result:** mode (`llm` / `fixture` / `unavailable`),
   provider, model, prompt version, contract version.
 - **Fallback with no key:** the inbox, ingestion, storage, detail view and error states
@@ -123,6 +118,19 @@ adapter works.
   and assess, never obey. No tools, no network, no link fetching. Hosted LLM mode
   transfers mail text to the provider — documented, and intended for the synthetic
   fixture or authorised content only.
+
+### JSON generation and validation
+
+The [HTTP adapter](server/src/llm/openaiCompat.ts) distinguishes a failure to generate JSON from a permanent request error. The [orchestrator](server/src/pipeline/index.ts) owns a single retry budget per stage. A change of format uses that same budget.
+
+| Signal | Decision |
+| --- | --- |
+| Groq HTTP 400 with `json_validate_failed` | Treat as failed generation. If a retry remains, repeat the same stage without the provider format hint for that call only. |
+| Other invalid requests | Stop. Keep the HTTP status and a fixed description for recognized reasons. Discard the raw provider response. |
+| HTTP 429 | Apply the [shared cooldown](#single-worker-rate-control) before further calls. |
+| Unreadable JSON or invalid assessment | Run the local checks on every response. If the stage exhausts its retry, store `invalid_model_output` and withhold the verdict. |
+
+A valid JSON object can still contain invented references. [Agent B](server/src/agents/index.ts) validates the result with [Zod](shared/src/risk.ts), including unique entity IDs, distinct edge endpoints and references to existing entities. If B fails, the stored extraction stays available for manual review. See the [live incident](PROCESS.md#invoice-assessment-investigation-2026-12-30).
 
 ## Storage and graph
 

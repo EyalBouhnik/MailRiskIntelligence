@@ -2,6 +2,8 @@
 
 Review a mailbox for potential compliance risks. Select a message to compare its original text with extracted facts, the risk rationale and relationships between people, companies and accounts. The app seeds ten fictional messages on first launch. Paste a message or upload a TXT, EML or text PDF (up to 2 MiB).
 
+Select a summary card to filter the inbox. Select it again or use **Clear filter** to see all messages. Counts always cover the full mailbox. **Without assessment** includes failed analyses so you can find messages that need review. On phones, open a message and go back to the same filtered list. The check mark identifies the active filter without relying on color.
+
 ## Run locally
 
 Use Node.js 24 with npm. Run these commands from the repository root.

@@ -296,3 +296,11 @@ The review prompted two runtime changes in `4f40e6d`. The local Ollama adapter o
 | Live recovery | I ran `npm run retry:limited`. It reported eight requeued Groq seed failures with code `llm_rate_limited`. The output showed failures during both extraction (e.g. E003) and assessment (e.g. E004). E001 and E002 remained completed. I restarted the application with the same model and SQLite database. |
 
 **Live progress.** The inbox went from two to seven assessed messages (four high, one medium, one low and one with no risk found). At the next check two messages had no assessment and one was still processing. E004 showed a different failure on its second run. Agent A's extraction was visible, but the assessment returned `llm_invalid_request`. The application maps multiple provider responses to this code, so the original HTTP status and specific cause could not be inferred from the UI. This is a separate investigation from rate limiting. A final ten-message result is still pending.
+
+### Inbox filters and mobile review (2026-12-30)
+
+I asked ChatGPT to make the six overview cards clickable and adapt the interaction for phones. This lets reviewers isolate high-risk messages or find emails that still need an assessment. Each button filters the current list locally. The totals still describe the whole mailbox. A check mark and a pressed state identify the selection. Returning from a message on mobile keeps the filter.
+
+ChatGPT added three UI tests for switching and clearing filters, empty results, focus and live queue changes. The build and all 114 tests passed (76 server, 38 web). Chromium checks covered touch and keyboard input, the detail view, returning to the list and opening the add form at 320, 390, 540, 768, 1024 and 1366 pixels. The initial 768-pixel layout split a label mid-word. Switching to three columns there kept the label intact.
+
+In the same check, a local simulated provider received 20 calls for ten messages. Restarting the server with the same SQLite file and exercising the filters added zero calls. The test verified persistence and UI behavior independently of live Groq availability.

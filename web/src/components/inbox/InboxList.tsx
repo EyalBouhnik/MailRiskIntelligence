@@ -5,6 +5,7 @@ import { mailHref } from '../hooks/useRoute.js';
 import type { Mailbox } from '../hooks/useMailbox.js';
 import { EmptyState, ErrorNotice, Skeleton } from '../ui/Feedback.js';
 import { Icon } from '../ui/icons.js';
+import { bucketOf, type InboxFilter } from './Overview.js';
 import { RiskBadge } from '../ui/RiskBadge.js';
 
 const TAGS_SHOWN = 2;
@@ -68,11 +69,16 @@ function InboxRow({ mail, selected }: { mail: MailSummary; selected: boolean }) 
 export function InboxList({
   mailbox,
   selectedId,
+  filter,
+  onClear,
 }: {
   mailbox: Mailbox;
   selectedId: string | null;
+  filter: InboxFilter | null;
+  onClear: () => void;
 }) {
   const { mails, processing, error, loading, refresh } = mailbox;
+  const visible = filter ? mails?.filter(mail => bucketOf(mail) === filter) : mails;
   const pending = mails?.filter((mail) =>
     ['queued', 'extracting', 'assessing'].includes(mail.status),
   ).length;
@@ -85,14 +91,21 @@ export function InboxList({
   );
 
   return (
-    <section className="inbox" aria-labelledby="inbox-title">
+    <section id="inbox" className="inbox" aria-labelledby="inbox-title">
       <header className="inbox__header">
         <h2 id="inbox-title">Inbox</h2>
         {mails && (
           <p role="status">
+            {filter && (visible?.length ?? 0) + ' of '}
             {plural(mails.length, 'email')}
-            {processing && ` · ${pending} in progress`}
+            {!filter && processing && ` · ${pending} in progress`}
           </p>
+        )}
+        {filter && (
+          <button type="button" className="inbox__clear" onClick={() => {
+            document.querySelector<HTMLElement>('.tile[aria-pressed="true"]')?.focus();
+            onClear();
+          }}>Clear filter</button>
         )}
       </header>
       {processing && mails && (
@@ -118,9 +131,14 @@ export function InboxList({
           <p>Use “Add email” to paste a message or upload a file.</p>
         </EmptyState>
       )}
-      {mails && mails.length > 0 && (
-        <ul className="inbox__list" onKeyDown={moveFocus}>
-          {mails.map((mail) => (
+      {mails && mails.length > 0 && visible?.length === 0 && (
+        <EmptyState icon="mail" title="No matching emails">
+          <p>Clear the filter or choose another category.</p>
+        </EmptyState>
+      )}
+      {visible && visible.length > 0 && (
+        <ul key={filter ?? 'all'} className="inbox__list" onKeyDown={moveFocus}>
+          {visible.map((mail) => (
             <InboxRow key={mail.id} mail={mail} selected={mail.id === selectedId} />
           ))}
         </ul>

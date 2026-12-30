@@ -85,6 +85,54 @@ describe('inbox', () => {
     expect(count('No risk found')).toBe('0');
   });
 
+  it('toggles between buckets without changing global counts or refetching', async () => {
+    server.put(
+      makeDetail(RUNS.completed, { id: 'A', subject: 'High example' }),
+      makeDetail(RUNS.unassessed, { id: 'B', subject: 'Unassessed example' }),
+      makeDetail(RUNS.failedAfterExtraction, { id: 'C', subject: 'Failed example' }),
+      makeDetail({ ...RUNS.completed, risk: { ...RUNS.completed.risk, level: 'none' } }, { id: 'D', subject: 'Safe example' }),
+    );
+    await open();
+    const high = button(/high risk/i);
+    await click(high);
+    expect(high).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('1 of 4 emails')).toBeInTheDocument();
+    expect(screen.getByText('High example')).toBeInTheDocument();
+    await click(button(/without assessment.*2/i));
+    expect(screen.getByText('2 of 4 emails')).toBeInTheDocument();
+    expect(screen.getByText('Unassessed example')).toBeInTheDocument();
+    expect(screen.getByText('Failed example')).toBeInTheDocument();
+    expect(screen.queryByText('Safe example')).toBeNull();
+    await click(button(/no risk found/i));
+    expect(screen.getByText('Safe example')).toBeInTheDocument();
+    await click(button(/no risk found/i));
+    expect(screen.getByText('4 emails')).toBeInTheDocument();
+    expect(server.count(LIST)).toBe(1);
+  });
+
+  it('clears a hidden selection and restores all rows when clearing an empty filter', async () => {
+    server.put(makeDetail(RUNS.completed));
+    await open('#/mail/T001');
+    await click(button(/low risk/i));
+    expect(screen.getByText('No matching emails')).toBeInTheDocument();
+    expect(screen.getByText('Select an email')).toBeInTheDocument();
+    await click(button(/clear filter/i));
+    expect(button(/low risk/i)).toHaveFocus();
+    expect(screen.getByRole('link', { name: /test subject/i })).toBeInTheDocument();
+  });
+
+  it('updates the filtered list when an email leaves the queue', async () => {
+    server.put(makeDetail(RUNS.queued));
+    await open();
+    await click(button(/in progress/i));
+    expect(screen.getByText('1 of 1 email')).toBeInTheDocument();
+    server.put(makeDetail(RUNS.completed));
+    await flush(POLL_INTERVAL_MS);
+    expect(screen.getByText('No matching emails')).toBeInTheDocument();
+    expect(button(/high risk/i)).toHaveTextContent('1');
+    expect(button(/in progress/i)).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('moves between rows with the arrow keys', async () => {
     server.put(
       makeDetail(RUNS.completed, { id: 'A', subject: 'First' }),

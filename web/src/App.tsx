@@ -12,7 +12,7 @@ import {
   useRoute,
 } from './components/hooks/useRoute.js';
 import { InboxList } from './components/inbox/InboxList.js';
-import { Overview } from './components/inbox/Overview.js';
+import { bucketOf, Overview, type InboxFilter } from './components/inbox/Overview.js';
 import { IngestionPanel } from './components/ingestion/IngestionPanel.js';
 import { EmptyState, Notice } from './components/ui/Feedback.js';
 import { Icon } from './components/ui/icons.js';
@@ -47,6 +47,7 @@ export default function App() {
   const route = useRoute();
   const mailbox = useMailbox();
   const health = useHealth();
+  const [filter, setFilter] = useState<InboxFilter | null>(null);
   const pane = useRef<HTMLElement>(null);
 
   const selectedId = route.view === 'mail' ? route.id : null;
@@ -64,14 +65,22 @@ export default function App() {
       const row = [...document.querySelectorAll<HTMLElement>('[data-mail-id]')].find(
         (element) => element.dataset.mailId === from.selectedId,
       );
-      row?.focus();
+      (row ?? document.querySelector<HTMLElement>('.tile[aria-pressed="true"]'))?.focus();
     } else {
       pane.current?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }
   }, [location, selectedId]);
 
+  function changeFilter(next: InboxFilter | null) {
+    setFilter(next);
+    if (selectedId && next && !mailbox.mails?.some(m => m.id === selectedId && bucketOf(m) === next)) {
+      navigate(INBOX_HREF);
+    }
+  }
+
   function onCreated(id: string): void {
+    setFilter(null);
     void mailbox.refresh();
     navigate(mailHref(id));
   }
@@ -96,10 +105,10 @@ export default function App() {
           </Notice>
         </div>
       )}
-      {mailbox.mails && mailbox.mails.length > 0 && <Overview mails={mailbox.mails} />}
+      {mailbox.mails && mailbox.mails.length > 0 && <Overview mails={mailbox.mails} filter={filter} onFilter={changeFilter} />}
 
       <main className="panes">
-        <InboxList mailbox={mailbox} selectedId={selectedId} />
+        <InboxList mailbox={mailbox} selectedId={selectedId} filter={filter} onClear={() => setFilter(null)} />
         <section className="pane" ref={pane} tabIndex={-1} aria-label="Selected item">
           {route.view !== 'inbox' && (
             <a className="pane__back" href={INBOX_HREF}>

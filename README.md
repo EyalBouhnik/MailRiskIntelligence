@@ -4,6 +4,19 @@ Review a mailbox for potential compliance risks. Select a message to compare its
 
 Select a summary card to filter the inbox. Select it again or use **Clear filter** to see all messages. Counts always cover the full mailbox. **Without assessment** includes failed analyses so you can find messages that need review. On phones, open a message and go back to the same filtered list. The check mark identifies the active filter without relying on color.
 
+## Try the ten examples without an API key
+
+Use Node.js 24. In a fresh checkout, create a file named `.env` at the repository root with these two lines.
+
+```dotenv
+LLM_PROVIDER=fixture
+DATABASE_PATH=./data/review.sqlite
+```
+
+Run `npm ci` and `npm run dev`, then open [the inbox](http://localhost:5173). Each result shows **Recorded response**. These are validated outputs from Groq for the fictional seed emails. Both agents run through the ordinary pipeline with recorded responses. Unmatched messages remain unassessed. For new messages, choose a live provider below and restart with a separate database path.
+
+For a quick walkthrough, select **Medium risk** and open invoice **NS-4471**. Compare the payment change in the original attachment with the extracted account and relationship evidence. Then select **Low risk** and open invoice **NS-4188**. The reviewer makes this comparison manually. Each assessment covers one email.
+
 ## Run locally
 
 Use Node.js 24 with npm. Run these commands from the repository root.
@@ -24,7 +37,7 @@ Copy `.env.example` to `.env` in the repository root if you do not have one. Kee
 | Groq | Set `LLM_PROVIDER=groq` and `LLM_API_KEY` to a free-tier key. The default model is `openai/gpt-oss-20b`. Change `LLM_MODEL` if your account offers a different compatible model. |
 | Local | Run Ollama locally and set `LLM_PROVIDER=ollama` and `LLM_MODEL` to an installed chat model with JSON support. The default API base is `http://localhost:11434/v1`. |
 | Disabled | Set `LLM_PROVIDER=off` to skip model calls. |
-| Recorded responses | `LLM_PROVIDER=fixture` requires matching recordings in `data/llm_fixtures.json`. This branch has no recordings. Missing entries stay unassessed. |
+| Recorded responses | `LLM_PROVIDER=fixture` requires matching recordings in `data/llm_fixtures.json`. Recordings for both stages of all ten sample messages are included. Missing entries stay unassessed. |
 
 The live provider receives message and attachment text for extraction, then the structured extraction for assessment. Use sample data only. On a fresh database, the ten seed messages normally require twenty model calls. Model availability and rate limits vary. If you first ran without a key, restart with the key and use **Retry analysis** on an unassessed message. To try a fresh mailbox without deleting previous results, set `DATABASE_PATH` to a new file under `./data/`.
 

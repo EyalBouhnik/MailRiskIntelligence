@@ -155,16 +155,14 @@ The initial checks below cover the scaffold. The final section records integrati
 
 ## Actual time spent
 
-The Phase 0 log estimated about 42 minutes of agent execution (7 for review and 35 for scaffolding). Some ran unattended. This figure is separate from my focused time.
-**Session 2 started on 2026-12-30 at approximately 09:16 (Asia/Jerusalem).** I resumed work at the contract review step.
+**About four hours of focused work** through the final application checks, including planning, agent coordination, implementation review, debugging and testing. This is my estimate. I did not use a stopwatch. Packaging and the optional recording followed those checks.
 
-| Session | Local time | Candidate time | Notes |
-| --- | --- | --- | --- |
-| Initial planning and review | Dec 24 ~23:19 to Dec 25 ~00:09 | Pending confirmation | First task upload to pause gives an observed window of about 50 minutes. I did not start a stopwatch. Exclude any unattended intervals before counting focused minutes. |
-| Break | Dec 25 ~00:09 to Dec 30 ~09:16 | 0 min | Excluded the full break, including unattended Claude Code activity. |
-| Contract review and follow-up | Dec 30 ~09:16 onward | In progress | At resume, GitHub main still pointed to 95a1c44. I subsequently pushed Phase 0 for review as 98137ec. |
+| Session | Approximate window (Israel local time) | Work |
+| --- | --- | --- |
+| Initial planning and review | Dec 24 at 23:19 to Dec 25 at 00:09 | Reviewed the brief and architecture, agreed on scope and approved scaffolding. |
+| Implementation and verification | Dec 30 from 09:16 to about 12:41 | Reviewed contracts, coordinated the three implementation branches, integrated the app and verified the results. |
 
-I count overlapping focused intervals once and track unattended agent runtime separately. The first session's elapsed window is an estimate. I will verify focused time before reporting the total.
+These windows span roughly 4 hours and 15 minutes. I excluded the multi-day break and unattended work from the estimate and counted overlapping sessions once. The Phase 0 agent log estimated 42 minutes of execution, some of it unattended. I did not add that runtime to my total.
 
 The [implementation handoff](docs/IMPLEMENTATION_HANDOFF.md) was prepared by ChatGPT during the pause. ChatGPT revised the assignments after reviewing the scaffold. I used these instructions to start three development sessions.
 
@@ -209,7 +207,7 @@ After the review, I sent Claude a narrower implementation scope. These are excer
 
 These choices affect what a reviewer sees. For example, if extraction succeeds and risk analysis times out, the original message and extracted facts should remain visible. The UI must distinguish an unavailable assessment from a successful assessment with risk level `none`.
 
-I also asked Claude to correct the schedule. The proposed phase estimates add up to 420 minutes if run sequentially. That estimate is separate from my actual focused time, which remains to be recorded.
+I also asked Claude to correct the schedule. The proposed phase estimates add up to 420 minutes if run sequentially. My own estimate is recorded under [Actual time spent](#actual-time-spent).
 
 ### Agreed division of work
 
@@ -338,3 +336,10 @@ The build and 130 tests passed (90 server, 40 web). Chromium checks with simulat
 **Live verification.** After the update, I retried E004 in the app. Groq returned a medium-risk assessment for invoice NS-4471. The rationale flagged the change in bank details for a $47,300 payment and recommended independent verification. The earlier invoice NS-4188 had a low-risk assessment. Each result came from the individual email and its attachment text. The app did not compare messages automatically.
 
 All ten supplied messages now had verdicts across the initial run and retries (five high, two medium, two low and one with no risk found). A separate uploaded message was still being re-analyzed and was excluded from those counts. The UI confirmed that the previous result remained visible while queued. The final screen confirms the E004 verdict but does not identify which internal attempt produced it.
+
+
+### Submission review
+
+I asked ChatGPT to check the deliverables and prepare a source archive. It compared the tracked files with the integrated GitHub branch and checked the contents for credentials and personal messages. I reviewed the working sessions and estimated my focused time at about four hours. The sample mailbox contains only the ten supplied fictional messages.
+
+I exported only the ten completed seed runs. ChatGPT converted the validated extraction and assessment objects into the existing fixture format, keyed by the current prompts and inputs. These are the saved results from the live runs, not raw provider transcripts. A replay check compared all twenty outputs with the export. The review setup uses a separate database and requires explicit fixture mode. New mail without a matching recording stays unassessed.

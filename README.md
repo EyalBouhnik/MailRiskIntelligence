@@ -43,6 +43,8 @@ The command makes no model calls. Its count tells you how many messages went bac
 
 Open the message and check the stage and reason. If **Assessment** failed, you can still compare Agent A’s extracted facts with the original message. **Not assessed** means the reviewer has no verdict. **No risk found** means a completed assessment returned the level `none`.
 
+With Groq and `openai/gpt-oss-20b`, Agent B requests a [strict JSON schema](ARCHITECTURE.md#json-generation-and-validation). This constrains the format of the response. A reviewer still needs to verify the reasoning against the source email.
+
 For a response that fails JSON validation, the worker can retry just the failed stage once. **Retry analysis** starts a new run for that message, including extraction. Use it after correcting the cause. The rate-limit command skips these errors. See the [two-invoice investigation](PROCESS.md#invoice-assessment-investigation-2026-12-30) for the observed behavior and test results.
 
 ## How it works

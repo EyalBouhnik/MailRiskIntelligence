@@ -121,6 +121,10 @@ adapter works.
 
 ### JSON generation and validation
 
+Agent A requests a JSON object. For Agent B on Groq with `openai/gpt-oss-20b`, the server sends a [strict JSON Schema](server/src/llm/assessmentFormat.ts) with the first assessment request. This [Groq feature](https://console.groq.com/docs/structured-outputs) constrains generation to the expected structure. The schema requires the risk level, rationale, tags, entities and relationships, rejects extra fields and allows explicit nulls for missing evidence or normalized values. The risk and entity enums come from the shared contracts.
+
+Other models and Ollama retain JSON object mode. This keeps the stricter request specific to the configured Groq model. The tradeoff is a larger request and a second representation of the output shape. TypeScript checks the field names against the shared types. Zod remains the final check for every provider, including lengths, tag syntax and graph integrity.
+
 The [HTTP adapter](server/src/llm/openaiCompat.ts) distinguishes a failure to generate JSON from a permanent request error. The [orchestrator](server/src/pipeline/index.ts) owns a single retry budget per stage. A change of format uses that same budget.
 
 | Signal | Decision |
@@ -168,7 +172,11 @@ provider call was ever made.
 A single worker limits concurrency to one, yet can still send twenty calls in quick succession for ten emails. The [first live run](PROCESS.md#live-groq-run-and-throttling-2026-12-30) showed throttling at both stages. The worker therefore schedules calls across the whole queue. Increasing only the retry count would send more requests while the provider is limiting traffic.
 
 - **Where timing lives.** The [server entry point](server/src/index.ts) passes the interval to [`MailPipeline`](server/src/pipeline/index.ts). Its `runWithRetry()` checks one earliest start time before calling either agent. Groq defaults to 15 seconds between request starts, configurable with `GROQ_MIN_INTERVAL_MS`. This is a tuning choice. Actual account limits and token use can vary.
-- **How 429 changes the schedule.** The [HTTP adapter](server/src/llm/openaiCompat.ts) translates a positive `Retry-After` into a deadline with a one-second margin. It uses 60 seconds if the hint is missing, invalid or zero. The worker keeps the later of the pacing deadline and the provider deadline, even after the final allowed attempt. The five-second cap on ordinary transient retry delays does not shorten this shared cooldown.
+- **How 429 changes the schedule.** Agent A requests a JSON object. For Agent B on Groq with `openai/gpt-oss-20b`, the server sends a [strict JSON Schema](server/src/llm/assessmentFormat.ts) with the first assessment request. This [Groq feature](https://console.groq.com/docs/structured-outputs) constrains generation to the expected structure. The schema requires the risk level, rationale, tags, entities and relationships, rejects extra fields and allows explicit nulls for missing evidence or normalized values. The risk and entity enums come from the shared contracts.
+
+Other models and Ollama retain JSON object mode. This keeps the stricter request specific to the configured Groq model. The tradeoff is a larger request and a second representation of the output shape. TypeScript checks the field names against the shared types. Zod remains the final check for every provider, including lengths, tag syntax and graph integrity.
+
+The [HTTP adapter](server/src/llm/openaiCompat.ts) translates a positive `Retry-After` into a deadline with a one-second margin. It uses 60 seconds if the hint is missing, invalid or zero. The worker keeps the later of the pacing deadline and the provider deadline, even after the final allowed attempt. The five-second cap on ordinary transient retry delays does not shorten this shared cooldown.
 - **How waiting ends.** The 30-second request timeout starts after the wait. Shutdown cancels the wait. If more than two minutes remain, the worker records `llm_rate_limited` with a UTC retry time without sending another request. The inbox remains available. The deadline lives in memory, so multiple workers would need shared rate control.
 
 **Example from the [pipeline tests](server/test/pipeline.test.ts).** At second 0, Groq returns 429 with a 42-second delay. The worker retries at second 43. A second 429 arrives without a usable hint, exhausting the extraction retry. The next email waits until second 103 to start extraction. Assessment starts at second 118. The test uses a simulated clock.

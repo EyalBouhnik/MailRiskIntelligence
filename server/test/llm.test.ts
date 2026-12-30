@@ -158,6 +158,34 @@ describe('OpenAICompatProvider', () => {
     expect((init?.headers as Record<string, string>).Authorization).toBeUndefined();
   });
 
+  it.each([
+    ['groq', 'openai/gpt-oss-20b', 'assessment', true, 'json_schema'],
+    ['groq', 'openai/gpt-oss-20b', 'extraction', true, 'json_object'],
+    ['groq', 'openai/gpt-oss-20b', 'assessment', false, undefined],
+    ['groq', 'other-model', 'assessment', true, 'json_object'],
+    ['ollama', 'openai/gpt-oss-20b', 'assessment', true, 'json_object'],
+  ] as const)('selects the format for %s %s %s jsonMode=%s', async (name, model, operation, jsonMode, expected) => {
+    const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(
+      makeJsonResponse({ choices: [{ message: { content: '{}' } }] }),
+    );
+    const provider = new OpenAICompatProvider({ name, model, jsonMode, baseUrl: 'http://test.invalid', fetchFn });
+    await provider.complete({ ...sampleRequest, operation }, new AbortController().signal);
+    const format = JSON.parse(String(fetchFn.mock.calls[0][1]?.body)).response_format;
+    expect(format?.type).toBe(expected);
+    if (expected !== 'json_schema') return;
+    expect(format.json_schema.strict).toBe(true);
+    const schema = format.json_schema.schema;
+    expect(schema.required).toEqual(['level', 'rationale', 'tags', 'entities', 'relationships']);
+    const entity = schema.properties.entities.items;
+    const edge = schema.properties.relationships.items;
+    for (const obj of [schema, entity, edge]) {
+      expect(obj.additionalProperties).toBe(false);
+      expect(obj.required).toEqual(Object.keys(obj.properties));
+    }
+    expect(entity.properties.normalizedValue.type).toEqual(['string', 'null']);
+    expect(edge.properties.evidence.type).toEqual(['string', 'null']);
+  });
+
   it('classifies HTTP errors without leaking raw payloads or keys', async () => {
     const cases: Array<{
       status: number;

@@ -12,6 +12,7 @@ import {
 } from '@mri/contracts';
 import type { LlmProvider, LlmRequest, LlmResponse } from '../ports/index.js';
 import { LlmError } from '../ports/index.js';
+import { assessmentFormat } from './assessmentFormat.js';
 import { ProviderRejection } from './providerRejection.js';
 import { RateLimitError } from './rateLimitError.js';
 
@@ -23,7 +24,7 @@ export interface OpenAICompatProviderOptions {
   timeoutMs?: number;
   maxResponseBytes?: number;
   maxRetryAfterMs?: number;
-  /** Sends response_format: { type: 'json_object' } by default. */
+  /** Request structured output when supported, otherwise JSON object mode. */
   jsonMode?: boolean;
   /** Injectable fetch implementation for deterministic offline tests. */
   fetchFn?: typeof fetch;
@@ -215,7 +216,9 @@ export class OpenAICompatProvider implements LlmProvider {
         temperature: 0,
       };
       if (jsonMode) {
-        payload.response_format = { type: 'json_object' };
+        const strictAssessment = request.operation === 'assessment' &&
+          this.name === 'groq' && this.model === 'openai/gpt-oss-20b';
+        payload.response_format = strictAssessment ? assessmentFormat : { type: 'json_object' };
       }
 
       let response: Response;

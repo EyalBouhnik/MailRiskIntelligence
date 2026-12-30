@@ -10,3 +10,11 @@ coverage/
 *.db-*
 *.log
 .DS_Store
+
+# build output
+web/dist/
+.vite/
+
+# local database
+data/*.sqlite
+data/*.sqlite-*

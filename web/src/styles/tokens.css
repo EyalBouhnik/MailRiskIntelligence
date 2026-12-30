@@ -1,0 +1,125 @@
+/**
+ * FROZEN DESIGN TOKENS - architect-owned, shared by FE-1 and FE-2.
+ *
+ * This is the whole design system: no CSS framework. Rationale for the README:
+ * plain CSS with custom properties costs nothing to learn, keeps the token set
+ * visible in one file, and gives both frontend agents the same spacing, type and
+ * colour decisions without a build-time dependency.
+ *
+ * Rules for both frontend agents:
+ *  - Use the tokens. Do not hardcode a hex value, px spacing or font size.
+ *  - Risk is never communicated by colour alone: always colour + text label.
+ *  - Every interactive element keeps a visible :focus-visible ring.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces and text */
+  --c-bg: #f7f8fa;
+  --c-surface: #ffffff;
+  --c-surface-alt: #f1f3f6;
+  --c-border: #d9dde4;
+  --c-text: #14181f;
+  --c-text-muted: #5a6472;
+  --c-accent: #2f5bd7;
+  --c-accent-contrast: #ffffff;
+  --c-focus: #2f5bd7;
+
+  /* Risk scale. Each pairs with a text label, never used alone. */
+  --c-risk-none-bg: #e8f0ea;
+  --c-risk-none-fg: #1f5132;
+  --c-risk-low-bg: #e6eefb;
+  --c-risk-low-fg: #1b3f85;
+  --c-risk-medium-bg: #fdf0dc;
+  --c-risk-medium-fg: #7a4a07;
+  --c-risk-high-bg: #fbe4e4;
+  --c-risk-high-fg: #8a1c1c;
+  --c-risk-unknown-bg: #eceef1;
+  --c-risk-unknown-fg: #49515e;
+
+  /* Spacing scale */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.5rem;
+  --s-6: 2.5rem;
+
+  /* Type scale */
+  --t-xs: 0.75rem;
+  --t-sm: 0.875rem;
+  --t-md: 1rem;
+  --t-lg: 1.25rem;
+  --t-xl: 1.75rem;
+
+  --radius: 8px;
+  --radius-pill: 999px;
+  --shadow: 0 1px 2px rgb(20 24 31 / 8%), 0 4px 12px rgb(20 24 31 / 6%);
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace;
+
+  /* Single breakpoint. Mobile-first: the narrow layout is the default. */
+  --bp-wide: 48rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --c-bg: #11141a;
+    --c-surface: #181c24;
+    --c-surface-alt: #1f242e;
+    --c-border: #2d333f;
+    --c-text: #eef1f6;
+    --c-text-muted: #9aa4b4;
+    --c-accent: #7c9cf5;
+    --c-accent-contrast: #0d1016;
+    --c-focus: #7c9cf5;
+
+    --c-risk-none-bg: #16301f;
+    --c-risk-none-fg: #9ddcb2;
+    --c-risk-low-bg: #15233f;
+    --c-risk-low-fg: #a8c3f5;
+    --c-risk-medium-bg: #3a2a10;
+    --c-risk-medium-fg: #f0c488;
+    --c-risk-high-bg: #3c1717;
+    --c-risk-high-fg: #f3a3a3;
+    --c-risk-unknown-bg: #232833;
+    --c-risk-unknown-fg: #aab3c0;
+
+    --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 4px 12px rgb(0 0 0 / 30%);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-family: var(--font-sans);
+  font-size: var(--t-md);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

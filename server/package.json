@@ -1,0 +1,33 @@
+{
+  "name": "@mri/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Express API, ingestion, storage and the two-agent processing pipeline",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mri/contracts": "*",
+    "dotenv": "^16.4.7",
+    "express": "^5.0.1",
+    "mailparser": "^3.7.2",
+    "multer": "^2.0.0",
+    "pdf-parse": "1.1.1",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/multer": "^1.4.12",
+    "@types/node": "^22.10.2",
+    "@types/pdf-parse": "^1.1.4",
+    "@types/supertest": "^6.0.2",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^3.2.4"
+  }
+}

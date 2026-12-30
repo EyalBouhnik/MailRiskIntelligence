@@ -1,67 +1,132 @@
-# Mail Risk Intelligence — Architecture (proposed v0.1)
+# Mail Risk Intelligence — Architecture (v0.2, approved)
 
-Status: initial design, pending candidate approval and implementation. The candidate task brief is authoritative.
+**Status:** approved by the candidate on 2026-12-25 and frozen at the end of Phase 0.
+The task brief remains authoritative. Implementation-level detail lives in
+[docs/CONTRACT_FREEZE.md](docs/CONTRACT_FREEZE.md); the review that produced this
+version is [docs/ARCHITECTURE_REVIEW.md](docs/ARCHITECTURE_REVIEW.md).
 
 ## Goals and scope
-Build the full-stack/pipeline track MVP within 5–6 focused hours. Import the 10 seed emails on first run; allow pasted raw email and TXT/PDF/EML upload; run an extraction agent followed by a risk & graph agent; persist original and processed information; display responsive inbox/detail views and, if time permits, an interactive aggregated entity graph.
 
-Non-goals: authentication, distributed queues, production deployment, automatic financial or compliance decisions, OCR/image-only PDF support, RAG, arbitrary tools or real-world email actions. Flag unsupported formats or content honestly.
+Full-stack / pipeline track MVP within the time box. Seed the 10 supplied emails on
+first run; accept pasted raw email and `.txt` / `.pdf` / `.eml` upload through the
+same pipeline; run an extraction agent followed by a risk & graph agent; persist the
+original and the processed result; serve a responsive inbox, detail view and
+entity/relationship panel, plus an aggregated interactive graph if the core passes
+first.
+
+**Non-goals:** authentication, queues, deployment, automated financial or compliance
+decisions, OCR, RAG, tool-using agents, real email actions, and — stated explicitly —
+**cross-email reasoning**. No retrieval and no cross-email agent: the supplied fixture
+is self-contained, and cross-mail patterns surface through graph aggregation instead.
 
 ## Stack
-React + Vite + TypeScript; Express + Node.js + TypeScript; Zod validation; SQLite; Vitest. Plain CSS or CSS modules for predictable responsive styling; Cytoscape.js for the graph if the core features pass. Use runtime-compatible dependencies and a lockfile. Groq is the preferred LLM provider because the brief identifies it as a free-tier option; validate account limits and supported model/structured-output mode before live testing. The model ID must be configurable, not a hardcoded service assumption. The app must run without a paid API key.
 
-## Modules and ownership
-- shared/contracts: transport DTOs, Zod schemas, risk levels and processing states
-- server/ingestion: parse JSON seed / paste / file into a canonical mail item
-- server/agents: extraction agent, risk agent, prompt templates, provider interface
-- server/pipeline: orchestration, timeouts, bounded retry, state transitions
-- server/storage: repository interface and SQLite implementation
-- server/api: REST handlers; no model-specific logic
-- client: inbox, detail, upload/paste form, graph, status/error states
+React + Vite + TypeScript; Express 5 + Node + TypeScript run directly by `tsx` (no
+server build step); Zod for every boundary; `node:sqlite`; Vitest; plain CSS with
+custom properties; Cytoscape.js for the graph.
 
-Keep this a modular monolith. Do not introduce framework-heavy agent tooling merely to demonstrate agentic behavior. Two distinct specialist LLM calls are chained through a validated typed contract.
+Verified on Node 24.19.0 / npm 11.17.0; `engines` requires Node ≥ 22.5.
+
+Three decisions worth the README:
+
+- **`node:sqlite` over `better-sqlite3`.** Built into Node ≥ 22.5, so there is no
+  native build and a reviewer's `npm install` cannot fail that way. Cost is a Node
+  version floor, which is cheaper than a compiler toolchain.
+- **One OpenAI-compatible provider adapter.** Groq and Ollama both speak the same
+  wire format, so base URL + model + optional key covers two of the three free
+  options the brief suggests. Gemini is not compatible and is not attempted.
+- **Plain CSS with tokens, no framework.** The whole design system is one file of
+  custom properties; both frontend agents inherit the same spacing, type and colour
+  decisions with no build-time dependency.
+
+## Modules
+
+A modular monolith. No agent framework — two distinct specialist LLM calls chained
+through a validated typed contract is the whole orchestration story, and a framework
+would add dependency weight without adding judgment.
+
+| Module | Responsibility |
+| --- | --- |
+| `shared/` (`@mri/contracts`) | Transport DTOs, Zod schemas, limits, statuses. Source-only, no build |
+| `server/src/ports/` | The three cross-module interfaces: storage, LLM provider, pipeline |
+| `server/src/ingestion/` | Seed JSON / paste / file → canonical mail |
+| `server/src/storage/` | `StorageRepo` over SQLite |
+| `server/src/api/` | REST handlers. No model-specific logic |
+| `server/src/llm/` | Provider transport + JSON salvage. No prompts |
+| `server/src/agents/` | Prompts, validation, the two agents |
+| `server/src/pipeline/` | Orchestration, timeouts, bounded retry, state transitions |
+| `web/src/` | Inbox, detail, ingestion form, status/error states, graph |
+
+`server/src/index.ts` is the composition root and knows nothing about how any
+adapter works.
 
 ## End-to-end flow
-1. Validate upload type/size; parse text safely into a canonical item with attachment text and optional metadata. Never execute attachment content or fetch links.
-2. Persist raw item and set status to queued. Return the ID promptly. A single-process bounded worker executes the pipeline; cap concurrent processing (default 1) to limit API bursts.
-3. Agent A receives untrusted canonical content, extracts structured fields, validates with Zod; persist extraction separately.
-4. Only after a valid extraction, Agent B receives that extraction, including evidence-bearing facts that preserve suspicious wording, and returns risk assessment, entities and relationships.
-5. Validate B schema and relation endpoints, store result and graph atomically, mark completed.
-6. Client polls status while pending; raw content remains usable in all states. Retry is explicit after a failure. Restore interrupted queued/processing jobs on startup or mark retryable; avoid duplicate seed imports and duplicate job execution.
 
-## Contract sketches (to implement once in shared/contracts)
-Canonical mail: id (persisted), sender?, recipients[], sentAt?, subject?, body, attachments[{filename, contentType?, text?}], source, receivedAt. Preserve unknown fields as null or empty lists; never fabricate metadata. Use seed IDs for idempotency.
+1. Validate type and size; parse safely into a canonical mail. Absent metadata stays
+   `null` — nothing is invented. Never execute attachment content, never fetch a link.
+2. Persist the mail with a `queued` run and return `202` with the id immediately. The
+   HTTP request never waits for processing.
+3. A single-process worker (concurrency 1) drains the queue.
+4. Agent A receives the delimited untrusted content and returns structured fields,
+   validated with Zod. **The extraction is persisted before Agent B runs.**
+5. Agent B receives only a valid extraction and returns risk level, rationale, tags,
+   entities and relationships. Validation rejects dangling graph edges, duplicate
+   entity ids and self-loops — the whole assessment, not a pruned version of it.
+6. Result and graph rows are written in one transaction; status becomes `completed`.
+7. The client polls the list while anything is non-terminal. Raw content stays
+   readable in every state. Retry is explicit. Runs interrupted by a crash return to
+   `queued` at boot.
 
-Extraction: sender?, recipients[], sentAt?, subject?, summary, facts[{kind, value, evidence}], attachmentFacts[{filename, summary?, facts[]}]. Include stated requests, suspicious wording, claims and source excerpts; distinguish claims from verified facts.
+## Reliability and honesty
 
-Risk output: level (none|low|medium|high), rationale, tags[], entities[{localId,type,label,normalizedValue?,evidence?}], relationships[{sourceId,targetId,type,evidence?}]. Entity types include person, organization, amount, account, location. Preserve ISO currency if stated; don't conflate accounts or people merely because names look alike. Graph edges reference valid local entity IDs. Validate unique IDs, allowed types, length limits, and relationship endpoints.
-
-Processing status: queued|extracting|assessing|completed|failed. A failed run stores stage, user-safe message, retryability, and optional valid partial extraction. Risk is absent when unassessed; never label a failed email “none”. Keep provenance on persisted results: mode (llm|unavailable), provider/model when relevant, prompt/schema version and timestamps.
-
-## LLM reliability and safety
-Provider abstraction: one JSON generation operation with a request-scoped timeout, response-size limits and clear error categories. Use structured outputs if supported, otherwise JSON mode or explicit JSON prompt; always perform application-side validation and semantic checks. Default to at most one retry on transient/timeouts or invalid output when useful; respect bounded Retry-After on throttling. Do not retry bad credentials, unsupported model or permanent invalid input. Avoid keeping the HTTP request open for job completion.
-
-Treat every email and attachment as hostile data: isolate it from system instructions, tell agents to extract and assess rather than obey it, do not provide tools/network or action capabilities, never send links or payments. Do not expose API keys or raw confidential payloads in logs. Document that hosted LLM mode transfers email text to the provider; intended data is the supplied synthetic fixture or authorized content.
-
-Fallback: without a key or when provider remains unavailable, keep inbox, parsing, storage, detail and error states functional. Persist a visible “not assessed / AI unavailable” result with stage and retry option. Preserve valid Agent A output if B fails. Do not invent an LLM result or misrepresent deterministic defaults as risk assessment. Test with a deterministic injected fake provider; optionally expose a clearly labeled demo mode only if appropriate and time permits.
+- **`unassessed` is a distinct terminal state**, not a kind of failure and not a risk
+  level. A mail with no AI result never renders as risk "none"; `riskLevel` stays null.
+- **Strict JSON first, then one bounded recovery.** `JSON.parse` on the raw response;
+  only on failure, strip a fence and find the first balanced object. If that fails the
+  response is invalid — no field repair, no guessing. Salvage is recorded.
+- **At most one retry**, only for transient errors or a single invalid response. Never
+  for auth, retired model, invalid request or a fixture miss.
+- **Provenance on every stored result:** mode (`llm` / `fixture` / `unavailable`),
+  provider, model, prompt version, contract version.
+- **Fallback with no key:** the inbox, ingestion, storage, detail view and error states
+  all work; every mail is stored `unassessed` with a retry option. No fabricated result,
+  and no deterministic default dressed up as an assessment.
+- **Fixture mode is opt-in and labelled.** `LLM_PROVIDER=fixture` replays responses
+  recorded from real runs, badged in the UI, and **a mail with no recording becomes
+  `unassessed` rather than receiving an invented assessment.**
+- **Untrusted input throughout.** Mail content goes only in the user message inside
+  explicit delimiters; the system message never carries mail content. Agents extract
+  and assess, never obey. No tools, no network, no link fetching. Hosted LLM mode
+  transfers mail text to the provider — documented, and intended for the synthetic
+  fixture or authorised content only.
 
 ## Storage and graph
-SQLite tables: mails, processing_runs (status, extraction/risk/error/provenance), entities, relationships. Foreign keys and transactions; store evidence and mail IDs. A single active run per mail; retries replace current results only on successful completion or create a separately tracked run; document chosen semantics. Per-email entities use local IDs. Aggregate only entities with conservative, type-specific canonical identifiers (e.g., exact normalized email/account values); keep uncertain matches separate. Preserve relationship provenance and do not merge ambiguous names. Aggregate graph endpoint returns stable node/edge IDs and source mail references.
 
-## REST API
-- GET /api/health — service/provider-configured state (no secrets)
-- GET /api/mails — inbox summaries: id/sender/subject/date/status/risk|null
-- GET /api/mails/:id — original, extraction, risk, entities, relationships, errors
-- POST /api/mails — pasted raw text or multipart TXT/PDF/EML; 202 + ID
-- POST /api/mails/:id/retry — queue failed item; reject duplicate active run
-- GET /api/graph — aggregate graph (bonus)
-Use consistent safe error JSON and HTTP status codes. Input limits and validation; no auth required for this take-home; README instructs local-only use.
+Four tables — `mails`, `processing_runs` (1:1 with mails), `entities`,
+`relationships` — with foreign keys and transactions (`server/schema.sql`).
+
+Validated agent payloads are stored verbatim as JSON *and* normalised into entity and
+relationship tables: the JSON is the record, the tables are the query index the graph
+needs. Relationships reference entity row ids, never agent-supplied local ids, so a
+persisted edge cannot dangle.
+
+Cross-mail aggregation is deliberately conservative. `canonical_key` is derived only
+from exact normalised identifiers; `NULL` means "never merge". **Partial or masked
+account numbers are never a merge key** — a missed merge shows two nodes, while a
+wrong merge invents a false connection between real people, accounts or companies,
+which is the worse failure for a risk tool. Full rules in the contract freeze, §8.
+
+## API
+
+`GET /api/health`, `GET /api/mails`, `GET /api/mails/:id`, `POST /api/mails`
+(JSON paste or multipart upload, `202`), `POST /api/mails/:id/retry`, `GET /api/graph`.
+
+One error envelope everywhere: `{ error: { code, message, retryable, details? } }`,
+with user-safe messages that never leak provider payloads, keys or stack traces. No
+auth, per the brief; README documents local-only use.
 
 ## Acceptance checks
-- First run seeds exactly 10 emails; restart doesn't duplicate them.
-- Raw paste and TXT, text PDF and EML share the pipeline; invalid/oversize/empty input gives actionable errors.
-- Agent B never runs on invalid A output; B failures preserve A output; invalid graph edges are not persisted.
-- Missing key, 429, timeout and malformed response are handled without crashing the app.
-- Successful result, including risk explanation, structured fields, graph and source content, persists across restart.
-- Inbox works on desktop/mobile, clear color + text risk labels and accessible keyboard/focus states.
-- At least some deterministic unit and integration tests; live provider smoke test if a configured free-tier key is available. README states what was actually tested.
+
+See [docs/CONTRACT_FREEZE.md §11](docs/CONTRACT_FREEZE.md). Ten core checks gate the
+graph bonus; the README will state what was actually tested, including whether a live
+provider call was ever made.

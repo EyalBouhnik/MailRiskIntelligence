@@ -112,3 +112,9 @@ I kept the original checkout available for integration. I assigned each session 
 | FE-1 | Claude Code, Opus 5.6 | `feature/inbox` | `docs/process/fe-1.md` |
 
 Two integration checks emerged from review. The SQLite schema accepts an edge between existing entities from different messages. BE-1 must resolve endpoints within a single mail and test rejection of foreign IDs. Also, the example environment leaves LLM_API_KEY empty while the Phase 0 validator accepts only a missing or nonempty key. The integration owner should handle blank keys as missing and verify that both configurations start safely with no risk score. No live provider result has been verified at this point.
+
+### Live provider preflight (2026-12-30)
+
+My first Groq chat request returned HTTP 404 (`model_not_found`). I checked the effective `LLM_MODEL` and queried the models endpoint with the same credentials. The list returned HTTP 200 and omitted `llama-3.3-70b-versatile`. It included `openai/gpt-oss-20b` and `openai/gpt-oss-120b`. This isolated the issue to model availability for this configuration. A successful model-list request does not verify generation.
+
+Next check: try `openai/gpt-oss-20b` through the existing configurable adapter. Once generation succeeds, align the default in server/src/config.ts, .env.example and the setup instructions. Keep the API key out of Git. Verify the full two-stage workflow separately.

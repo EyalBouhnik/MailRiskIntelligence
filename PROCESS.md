@@ -117,4 +117,4 @@ Two integration checks emerged from review. The SQLite schema accepts an edge be
 
 My first Groq chat request returned HTTP 404 (`model_not_found`). I checked the effective `LLM_MODEL` and queried the models endpoint with the same credentials. The list returned HTTP 200 and omitted `llama-3.3-70b-versatile`. It included `openai/gpt-oss-20b` and `openai/gpt-oss-120b`. This isolated the issue to model availability for this configuration. A successful model-list request does not verify generation.
 
-Next check: try `openai/gpt-oss-20b` through the existing configurable adapter. Once generation succeeds, align the default in server/src/config.ts, .env.example and the setup instructions. Keep the API key out of Git. Verify the full two-stage workflow separately.
+I set LLM_MODEL to `openai/gpt-oss-20b` locally and repeated the direct Node fetch request to Groq's chat completions endpoint. The response was HTTP 200 with the requested text, `STARGO CONNECTION SUCCESSFUL`. This verifies a live text completion with the integration credentials. The request bypassed our application. Structured responses, the agent chain, storage and the UI remain to be tested together.

@@ -107,6 +107,8 @@ export function createApiRouter({ storage, pipeline, provider }: ApiDeps): Route
     const { id } = req.params;
     const status = storage.getStatus(id);
     if (!status) throw new AppError('not_found', 'Message not found.');
+    // A retry replaces the current run. Never discard a completed assessment.
+    if (status === 'completed') throw new AppError('conflict', 'This message already has an assessment.');
     if (!isTerminalStatus(status)) throw new AppError('conflict', 'This message is already being processed.');
     storage.setStatus(id, 'queued');
     accepted(res, id);

@@ -7,7 +7,7 @@ import {
   HealthResponseSchema, MailDetailResponseSchema, MailListResponseSchema, MAX_PASTE_CHARS,
   MAX_UPLOAD_BYTES, type ErrorCode, type Provenance,
 } from '@mri/contracts';
-import { createApiRouter } from '../src/api/router.js';
+import { createApp } from '../src/app.js';
 import { seedMailbox } from '../src/ingestion/index.js';
 import type { LlmProvider, Pipeline, StorageRepo } from '../src/ports/index.js';
 import { createStorage } from '../src/storage/index.js';
@@ -41,9 +41,7 @@ describe('mail API', () => {
     const pipeline: Pipeline = {
       notify, start: vi.fn(), stop: async () => {}, isBusy: () => false,
     };
-    app = express();
-    app.use(express.json({ limit: '1mb' }));
-    app.use(createApiRouter({ storage, pipeline, provider }));
+    app = createApp({ storage, pipeline, provider });
   });
 
   afterEach(() => storage.close());
@@ -109,6 +107,18 @@ describe('mail API', () => {
       mail: { id, source: 'paste', body: paste.text, sender: null, sentAt: null },
       run: { status: 'completed', attempts: 1, extraction: { summary: 'Synthetic' }, risk: { level: 'none' } },
     });
+    notify.mockClear();
+    await expectError(request(app).post(API_ROUTES.retry(id)), 'conflict');
+    expect(storage.getMail(id)).toEqual(detail.body);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('maps malformed and oversized JSON to safe errors before the router', async () => {
+    const post = () => request(app).post(API_ROUTES.mails).type('json');
+    await expectError(post().send('{"text":"private-marker"'), 'validation_error');
+    await expectError(post().send({ ...paste, text: 'x'.repeat(2 * 1024 * 1024) }), 'payload_too_large');
+    expect(storage.countMails()).toBe(0);
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('keeps unassessed distinct from none and accepts only one concurrent retry', async () => {

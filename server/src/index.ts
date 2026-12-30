@@ -4,13 +4,12 @@
  * Composition root: build the three adapters, wire them, boot. Nothing in this file
  * knows how any of them work.
  */
-import express from 'express';
+import { createApp } from './app.js';
 import { config, describeLlmConfig } from './config.js';
 import { createStorage } from './storage/index.js';
 import { createLlmProvider } from './llm/index.js';
 import { createPipeline } from './pipeline/index.js';
-import { createApiRouter } from './api/router.js';
-import { AppError, sendError } from './errors.js';
+import { seedMailbox } from './ingestion/index.js';
 
 function main(): void {
   const storage = createStorage(config.databasePath);
@@ -22,28 +21,12 @@ function main(): void {
     console.log(`[boot] requeued ${requeued} interrupted run(s)`);
   }
 
-  // TODO(BE-1): seed from config.seedFile here, idempotently, before pipeline.start().
+  seedMailbox(storage, config.seedFile);
 
   const provider = createLlmProvider();
   const pipeline = createPipeline(storage, provider);
 
-  const app = express();
-  app.use(express.json({ limit: '1mb' }));
-  app.use(createApiRouter({ storage, pipeline, provider }));
-
-  app.use((_req, res) => {
-    sendError(res, new AppError('not_found', 'Unknown endpoint.'));
-  });
-
-  // Express 5 forwards rejected async handlers here.
-  app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    if (error instanceof AppError) {
-      sendError(res, error);
-      return;
-    }
-    console.error('[api] unhandled error:', error);
-    sendError(res, new AppError('internal_error', 'Something went wrong.'));
-  });
+  const app = createApp({ storage, pipeline, provider });
 
   pipeline.start();
 

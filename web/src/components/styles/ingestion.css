@@ -1,0 +1,53 @@
+.ingest { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); max-width: 44rem; margin: 0 auto; }
+.ingest > .button { justify-self: start; }
+
+.segmented { display: flex; gap: var(--s-1); padding: var(--s-1); border-radius: var(--radius); background: var(--c-surface-alt); }
+.segmented label { position: relative; flex: 1; }
+.segmented input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.segmented span {
+  display: block;
+  padding: var(--s-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--c-text-muted);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  text-align: center;
+}
+.segmented input:checked + span { border-color: var(--c-border); background: var(--c-surface); color: var(--c-text); }
+
+.field { display: grid; gap: var(--s-2); font-size: var(--t-sm); }
+.field > label:first-child { font-weight: 600; }
+.field textarea {
+  width: 100%;
+  padding: var(--s-3);
+  border: 1px solid var(--c-text-muted);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+  font-size: var(--t-md);
+  resize: vertical;
+}
+.field textarea::placeholder { color: var(--c-text-muted); opacity: 1; }
+.field__error { display: flex; align-items: center; gap: var(--s-2); color: var(--c-risk-high-fg); font-size: var(--t-sm); font-weight: 600; }
+
+.dropzone {
+  display: grid;
+  justify-items: center;
+  gap: var(--s-2);
+  padding: var(--s-6) var(--s-4);
+  border: 1px dashed var(--c-text-muted);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+.dropzone .icon { width: var(--s-5); height: var(--s-5); color: var(--c-accent); }
+.dropzone .muted { font-weight: 400; }
+.dropzone:hover, .dropzone[data-dragging='true'] { border-color: var(--c-accent); background: var(--c-surface-alt); }
+
+/* The real inputs are visually hidden, so their visible stand-ins show the ring. */
+.segmented input:focus-visible + span,
+input:focus-visible + .dropzone { outline: 2px solid var(--c-focus); outline-offset: 2px; }

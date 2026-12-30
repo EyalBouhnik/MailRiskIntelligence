@@ -28,9 +28,14 @@ The live provider receives message and attachment text for extraction, then the 
 
 ### Recover from a Groq rate limit
 
-Stop the development server, run `npm run retry:limited`, then run `npm run dev`. The recovery command prints each sample ID, run status, stage and error code. It only requeues failed Groq seed runs marked `llm_rate_limited`. It makes no model requests itself. The next startup processes those runs through both stages. Existing completed results, other errors and user-added messages are untouched by this command.
+If an email reports `llm_rate_limited`, check the retry time in the message details. Wait until that time before restarting. The worker shares a cooldown across both agents and all queued messages, and restarting clears that in-memory timer.
 
-Groq calls start at least 15 seconds apart by default. To tune this interval, set `GROQ_MIN_INTERVAL_MS` in `.env`. On HTTP 429 the worker pauses across both stages and across messages. It waits for the provider's retry delay plus a one-second margin, or a minute without a usable hint. Delays over two minutes return a rate-limit error with a UTC retry time, keeping the app responsive. Wait until that time before restarting because the cooldown lives in memory.
+1. Stop the development server with Ctrl+C. Keep the current SQLite database.
+2. Run `npm run retry:limited` from the repository root. It prints each sample ID, status, failure stage and error code. It queues only failed Groq sample messages with `llm_rate_limited`. Completed results, user-added messages and other failures stay untouched.
+3. Run `npm run dev` to process the queue. Both stages run again for each requeued message, even if extraction succeeded earlier.
+4. Open the inbox. When **In progress** reaches zero, check [the mailbox API](http://localhost:3001/api/mails) for each affected message's `status`. A successful run shows `completed` and a risk level. For a remaining failure, open the email to check the stage and reason before retrying.
+
+The command makes no model calls. Its count tells you how many messages went back into the queue. Running it again before restarting should requeue zero. At the default 15-second interval, eight messages need roughly four minutes for sixteen calls, with extra time for any retries or provider delays. See [rate control](ARCHITECTURE.md#single-worker-rate-control) for configuration and tradeoffs.
 
 ## How it works
 

@@ -281,8 +281,18 @@ The review prompted two runtime changes in `4f40e6d`. The local Ollama adapter o
 
 ### Live Groq run and throttling (2026-12-30)
 
-I started the integrated application locally with Groq and `openai/gpt-oss-20b`. The inbox showed ten sample messages, two assessments (high and low), eight without a verdict and zero in progress. The selected message reported a rate limit during extraction. The screenshots confirm that cause for one message. The other error codes still need checking.
+**What I observed.** I ran the ten supplied emails locally with Groq and `openai/gpt-oss-20b`. Two messages received verdicts (one high, one low). Eight had no verdict and the queue was empty. I opened a failed message and shared the extraction error with ChatGPT. That first screenshot identified rate limiting on one message. The recovery command later confirmed the same error code on all eight.
 
-I asked where orchestration happens and who wrote it. Claude Code scaffolded the interfaces. Gemini implemented `MailPipeline` in BE-2. ChatGPT traced the first live failure to the request scheduling path. The serial worker had no gap between calls and its generic retry delay was capped at five seconds. The integration fix spaces Groq call starts by 15 seconds by default and carries a provider cooldown across stages and emails. The interval is configurable. A separate recovery command prints sample statuses and requeues only Groq rate-limit failures on the seeded mailbox.
+**What we wanted to protect.** A temporary limit on one call could cause the remaining queue to fail in quick succession. The goal was to let the provider recover, keep the inbox usable and preserve completed assessments. An unanswered request must leave risk unknown.
 
-ChatGPT ran the build and 111 tests (76 server, 35 web). A local HTTP simulation reproduced two completed and eight throttled messages. The recovery command requeued eight on its first invocation and zero on its second. With the simulated limit lifted and pacing shortened for testing, sixteen calls processed the remaining eight messages. The original two results were unchanged. Live recovery remains to be verified on my machine.
+**How we traced it.** I asked who controlled the call timing. Claude Code scaffolded the interfaces and Gemini implemented the TypeScript orchestrator in BE-2. ChatGPT reviewed the HTTP adapter and `MailPipeline` together. One worker prevented simultaneous calls, but a fast response allowed the next call to start immediately. A successful ten-message run needs twenty calls before retries. The old retry delay was capped at five seconds and the next message inherited no wait. We did not establish which account quota triggered the 429 responses.
+
+**What changed.** ChatGPT implemented and tested [the scheduling and recovery fix](https://github.com/EyalBouhnik/MailRiskIntelligence/commit/f1c2e3fd22cdcf05ac80efae7cca3f42670612b7) on `fix/groq-pacing`. The orchestrator spaces Groq calls and applies one [shared cooldown](ARCHITECTURE.md#single-worker-rate-control) to extraction, assessment and subsequent messages. This trades some throughput for fewer repeated failures. The per-stage retry budget remains one. A [separate recovery command](README.md#recover-from-a-groq-rate-limit) lets me retry only the affected sample emails.
+
+| Check | Evidence |
+| --- | --- |
+| Automated | ChatGPT ran the build and 111 tests passed (76 server, 35 web). The tests include a 429 on the last permitted attempt and a long provider cooldown. |
+| Local simulation | A controlled HTTP server reproduced two completed messages and eight throttled ones. The command requeued eight, then zero when repeated immediately. After the simulated limit was lifted, sixteen calls processed the eight messages with shortened test intervals. Both original results were unchanged. |
+| Live recovery | I ran `npm run retry:limited`. It reported eight requeued Groq seed failures with code `llm_rate_limited`. The output showed failures during both extraction (e.g. E003) and assessment (e.g. E004). E001 and E002 remained completed. I restarted the application with the same model and SQLite database. |
+
+**Verification still open.** The restart confirms that the eight messages were accepted for processing. Check their final statuses and inspect the results before reporting a successful live recovery.

@@ -96,3 +96,7 @@ I also asked Claude to correct the schedule. The proposed phase estimates add up
 | Claude Code, separate frontend session | Implement responsive inbox and detail views, then the optional graph if time allows |
 
 The implementation assignments describe the plan at this checkpoint. Each handoff will record what actually ran and any changes to these responsibilities.
+
+### Scope decision (2026-12-30)
+
+I chose to finish as soon as the required workflow, failure handling, responsive UI, tests and submission documents are ready. The suggested 5–6 hours are a planning guide. We will report actual focused time even if we finish early. I will prioritize issues that block integration or affect the accuracy of a risk assessment. The aggregate graph and optional recording can follow if they add value without delaying delivery.

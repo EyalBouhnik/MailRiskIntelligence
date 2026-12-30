@@ -34,10 +34,29 @@ Three decisions worth the README:
   version floor, which is cheaper than a compiler toolchain.
 - **One OpenAI-compatible provider adapter.** Groq and Ollama both speak the same
   wire format, so base URL + model + optional key covers two of the three free
-  options the brief suggests. Gemini is not compatible and is not attempted.
+  options the brief suggests. Gemini is outside the scope of this implementation.
 - **Plain CSS with tokens, no framework.** The whole design system is one file of
   custom properties; both frontend agents inherit the same spacing, type and colour
   decisions with no build-time dependency.
+
+## Choosing the model through configuration
+
+The brief requires a free-tier or local LLM for both agents, a documented choice,
+an example environment and a fallback for provider failures. We chose to expose
+`LLM_MODEL` so a reviewer can select a compatible model available to their account
+without changing extraction, risk analysis or orchestration code.
+
+In the 2026-12-30 preflight, Groq rejected the original Llama model ID with
+`model_not_found`. We queried the model list with the same credentials, changed
+only `LLM_MODEL` to `openai/gpt-oss-20b`, and received the expected text from a
+direct chat request. This is the new default. For local Ollama, specify an installed
+model. Keep real credentials in the local environment.
+
+Changing models can affect JSON fidelity, latency and rate limits. After a switch,
+verify both agents with the shared schemas and inspect evidence from a sample mail.
+The text preflight alone does not establish pipeline correctness. A missing or
+blank Groq key should put the application in unassessed mode. Never select another
+provider silently.
 
 ## Modules
 

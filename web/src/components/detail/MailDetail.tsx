@@ -27,11 +27,16 @@ export function MailDetail({ id, mailbox }: { id: string; mailbox: Mailbox }) {
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState<DisplayError | null>(null);
 
-  async function retry(): Promise<void> {
+  async function retry(reanalyze = false): Promise<void> {
+    if (retrying) return;
+    if (reanalyze && !window.confirm(
+      'Re-analyze this email? The current provider will process the email and attachment text again. The previous assessment stays available until a new one succeeds.',
+    )) return;
     setRetrying(true);
     setRetryError(null);
     try {
-      await api.retry(id);
+      if (reanalyze) await api.reanalyze(id);
+      else await api.retry(id);
     } catch (cause) {
       setRetryError(toDisplayError(cause));
     }
@@ -67,7 +72,8 @@ export function MailDetail({ id, mailbox }: { id: string; mailbox: Mailbox }) {
     );
   }
 
-  const { mail, run } = detail;
+  const { mail, run, previousRun } = detail;
+  const visibleRun = previousRun ?? run;
   const retryButton = (
     <button
       type="button"
@@ -94,7 +100,13 @@ export function MailDetail({ id, mailbox }: { id: string; mailbox: Mailbox }) {
           <span role="status">
             <RiskBadge status={run.status} level={run.risk?.level ?? null} />
           </span>
-          {run.provenance?.mode === 'fixture' && <span className="chip">Recorded response</span>}
+          {visibleRun.provenance?.mode === 'fixture' && <span className="chip">Recorded response</span>}
+          {run.status === 'completed' && (
+            <button type="button" className="button reanalyze" onClick={() => void retry(true)} disabled={retrying}>
+              <Icon name="retry" />
+              {retrying ? 'Starting…' : 'Re-analyze'}
+            </button>
+          )}
         </div>
         <h2 id="mail-title" className="untrusted">
           {mail.subject ?? '(No subject)'}
@@ -120,9 +132,19 @@ export function MailDetail({ id, mailbox }: { id: string; mailbox: Mailbox }) {
           }
         />
       )}
-      {retryError && <ErrorNotice title="Retry was not started" error={retryError} />}
+      {retryError && <ErrorNotice title={run.status === 'completed' ? 'Re-analysis was not started' : 'Retry was not started'} error={retryError} />}
+      {previousRun && (
+        <Notice icon="clock" title="Re-analysis in progress">
+          <p>The previous assessment and extracted facts are shown below.</p>
+        </Notice>
+      )}
+      {run.status === 'completed' && run.error && (
+        <Notice icon="failed" title="Re-analysis failed" alert>
+          <p>{run.error.message} The previous assessment is still available below.</p>
+        </Notice>
+      )}
       <RunStatus run={run} retryButton={retryButton} />
-      {run.provenance?.mode === 'fixture' && (
+      {visibleRun.provenance?.mode === 'fixture' && (
         <Notice icon="clock" title="Recorded AI response">
           <p>These results were replayed from an earlier model run, not generated live.</p>
         </Notice>
@@ -135,9 +157,9 @@ export function MailDetail({ id, mailbox }: { id: string; mailbox: Mailbox }) {
 
       <div className="detail__grid" aria-busy={!isTerminalStatus(run.status)}>
         <div className="detail__column">
-          <RiskCard run={run} />
-          <ExtractionCard run={run} />
-          <EntitiesCard run={run} />
+          <RiskCard run={visibleRun} />
+          <ExtractionCard run={visibleRun} />
+          <EntitiesCard run={visibleRun} />
         </div>
         <div className="detail__column">
           <OriginalCard mail={mail} />

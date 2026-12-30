@@ -89,6 +89,9 @@ export const api = {
     return request(API_ROUTES.mails, CreateMailResponseSchema, { method: 'POST', body: form });
   },
 
+  reanalyze: (id: string): Promise<CreateMailResponse> =>
+    request(API_ROUTES.reanalyze(id), CreateMailResponseSchema, { method: 'POST' }),
+
   retry: (id: string): Promise<CreateMailResponse> =>
     request(API_ROUTES.retry(id), CreateMailResponseSchema, { method: 'POST' }),
 

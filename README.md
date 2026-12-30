@@ -39,6 +39,10 @@ If an email reports `llm_rate_limited`, check the retry time in the message deta
 
 The command makes no model calls. Its count tells you how many messages went back into the queue. Running it again before restarting should requeue zero. At the default 15-second interval, eight messages need roughly four minutes for sixteen calls, with extra time for any retries or provider delays. See [rate control](ARCHITECTURE.md#single-worker-rate-control) for configuration and tradeoffs.
 
+### Re-analyze one email
+
+Open a completed message, select **Re-analyze** and confirm. The current provider processes the message and its attachment text again, which can consume API quota. Only that message moves to **In progress**. Its detail panel shows the previous result while the worker runs both agents. A successful run replaces the assessment. If the new analysis fails, the previous result remains visible with an error notice. The app keeps no permanent version history.
+
 ### When an assessment fails
 
 Open the message and check the stage and reason. If **Assessment** failed, you can still compare Agent A’s extracted facts with the original message. **Not assessed** means the reviewer has no verdict. **No risk found** means a completed assessment returned the level `none`.

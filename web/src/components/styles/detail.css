@@ -1,6 +1,7 @@
 .detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); max-width: 90rem; margin: 0 auto; }
 .detail__header { display: grid; gap: var(--s-3); }
-.detail__badges { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.reanalyze { margin-inline-start: auto; }
+.detail__badges { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); }
 
 .fields { display: grid; gap: var(--s-1); font-size: var(--t-sm); }
 .fields > div { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: var(--s-2); }

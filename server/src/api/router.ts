@@ -114,6 +114,14 @@ export function createApiRouter({ storage, pipeline, provider }: ApiDeps): Route
     accepted(res, id);
   });
 
+  router.post<{ id: string }>(byId(API_ROUTES.reanalyze), (req, res) => {
+    const { id } = req.params;
+    if (!storage.getStatus(id)) throw new AppError('not_found', 'Message not found.');
+    if (!provider.configured) throw new AppError('conflict', 'Configure an AI provider before re-analyzing.');
+    storage.queueReanalysis(id);
+    accepted(res, id);
+  });
+
   // The optional aggregate graph is gated on the Phase 4 integration checks.
   router.get(API_ROUTES.graph, (_req, res) => {
     sendError(res, new AppError('not_found', 'Aggregate graph is not enabled.'));

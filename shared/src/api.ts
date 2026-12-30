@@ -90,6 +90,8 @@ export type ProcessingRunView = z.infer<typeof ProcessingRunViewSchema>;
 export const MailDetailResponseSchema = z.object({
   mail: CanonicalMailSchema,
   run: ProcessingRunViewSchema,
+  /** Only while an explicitly requested replacement is in progress. */
+  previousRun: ProcessingRunViewSchema.optional(),
 });
 export type MailDetailResponse = z.infer<typeof MailDetailResponseSchema>;
 
@@ -118,6 +120,7 @@ export const API_ROUTES = {
   health: '/api/health',
   mails: '/api/mails',
   mail: (id: string) => `/api/mails/${encodeURIComponent(id)}`,
+  reanalyze: (id: string) => `/api/mails/${encodeURIComponent(id)}/reanalyze`,
   retry: (id: string) => `/api/mails/${encodeURIComponent(id)}/retry`,
   graph: '/api/graph',
 } as const;

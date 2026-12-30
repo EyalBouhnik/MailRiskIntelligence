@@ -110,7 +110,20 @@ describe('mail API', () => {
     notify.mockClear();
     await expectError(request(app).post(API_ROUTES.retry(id)), 'conflict');
     expect(storage.getMail(id)).toEqual(detail.body);
+    await expectError(request(app).post(API_ROUTES.reanalyze(id)), 'conflict');
+    await expectError(request(app).post(API_ROUTES.reanalyze('missing')), 'not_found');
     expect(notify).not.toHaveBeenCalled();
+    const enabled = createApp({
+      storage, provider: { ...provider, configured: true },
+      pipeline: { notify, start: vi.fn(), stop: async () => {}, isBusy: () => false },
+    });
+    const submit = () => request(enabled).post(API_ROUTES.reanalyze(id));
+    const responses = await Promise.all([submit(), submit()]);
+    expect(responses.map(r => r.status).sort()).toEqual([202, 409]);
+    expect(notify).toHaveBeenCalledTimes(1);
+    const pending = (await request(enabled).get(API_ROUTES.mail(id)).expect(200)).body;
+    expect(pending.previousRun).toEqual(detail.body.run);
+    expect(pending.run.status).toBe('queued');
   });
 
   it('maps malformed and oversized JSON to safe errors before the router', async () => {

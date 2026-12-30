@@ -63,6 +63,12 @@ CREATE TABLE IF NOT EXISTS processing_runs (
 
 CREATE INDEX IF NOT EXISTS idx_runs_status ON processing_runs (status);
 
+-- One temporary snapshot per active re-analysis, removed on success or rollback.
+CREATE TABLE IF NOT EXISTS reanalysis_snapshots (
+  mail_id TEXT PRIMARY KEY REFERENCES mails(id) ON DELETE CASCADE,
+  run_json TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS entities (
   id               TEXT PRIMARY KEY,
   mail_id          TEXT NOT NULL REFERENCES mails (id) ON DELETE CASCADE,

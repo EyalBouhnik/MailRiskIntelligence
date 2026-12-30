@@ -94,6 +94,7 @@ function createFakeStorage(initialMails: CanonicalMail[]) {
 
   const storage: StorageRepo = {
     migrate: () => {},
+    queueReanalysis: vi.fn(),
     insertMail: (mail) => {
       if (records.has(mail.id)) return false;
       records.set(mail.id, {
@@ -426,6 +427,26 @@ describe('pipeline orchestrator', () => {
     expect(sleepCalls).toEqual([5000]);
     expect(records.get('E001')!.run.status).toBe('completed');
     expect(counts()).toEqual({ extractionCalls: 2, assessmentCalls: 1, totalCalls: 3 });
+  });
+
+  it.each(['http', 'invalid JSON'])('keeps the strict assessment schema on compact retry after %s', async reason => {
+    const { storage, records } = createFakeStorage([makeMail()]);
+    const fetchFn = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: JSON.stringify(sampleExtraction) } }] }))
+      .mockResolvedValueOnce(reason === 'http'
+        ? Response.json({ error: { code: 'json_validate_failed' } }, { status: 400 })
+        : Response.json({ choices: [{ message: { content: 'invalid' } }] }))
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: JSON.stringify(sampleAssessment) } }] }));
+    const provider = new OpenAICompatProvider({ name: 'groq', baseUrl: 'http://test.invalid', model: 'openai/gpt-oss-20b', fetchFn });
+    await createPipeline(storage, provider).processOne('E001');
+    const [, first, second] = fetchFn.mock.calls.map(([, options]) => JSON.parse(String(options?.body)));
+    expect(first.response_format.json_schema.strict).toBe(true);
+    expect(second.response_format).toEqual(first.response_format);
+    expect(second.reasoning_effort).toBe('low');
+    expect(second.messages[0].content).toContain('at most 8 key entities');
+    expect(second.messages[1]).toEqual(first.messages[1]);
+    expect(records.get('E001')!.run.status).toBe('completed');
+    expect(fetchFn).toHaveBeenCalledTimes(3);
   });
 
   it.each(['success', 'bad graph', 'invalid JSON', 'second rejection'])(

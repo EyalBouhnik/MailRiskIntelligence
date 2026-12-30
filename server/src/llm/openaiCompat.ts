@@ -168,20 +168,19 @@ export class OpenAICompatProvider implements LlmProvider {
     this.fetchFn = options.fetchFn ?? fetch;
   }
 
-  // Only this attempt omits the provider format hint. Keep the same model, prompt,
-  // timeout and size limits. The agent still parses JSON and validates the result.
-  withoutJsonMode(): LlmProvider {
+  // A retry is scoped to a single stage. Never mutate the default provider.
+  forGenerationRetry(): LlmProvider {
     return {
       name: this.name, model: this.model, mode: this.mode, configured: this.configured,
-      complete: (request, signal) => this.send(request, signal, false),
+      complete: (request, signal) => this.send(request, signal, true),
     };
   }
 
   complete(request: LlmRequest, signal: AbortSignal): Promise<LlmResponse> {
-    return this.send(request, signal, this.jsonMode);
+    return this.send(request, signal, false);
   }
 
-  private async send(request: LlmRequest, signal: AbortSignal, jsonMode: boolean): Promise<LlmResponse> {
+  private async send(request: LlmRequest, signal: AbortSignal, retry: boolean): Promise<LlmResponse> {
     if (signal.aborted) {
       throw new LlmError('transient', 'LLM request was aborted.');
     }
@@ -207,17 +206,22 @@ export class OpenAICompatProvider implements LlmProvider {
         headers.Authorization = `Bearer ${this.apiKey}`;
       }
 
+      const strictAssessment = this.jsonMode && request.operation === 'assessment' &&
+        this.name === 'groq' && this.model === 'openai/gpt-oss-20b';
+      const compact = strictAssessment && retry;
+      const system = compact
+        ? request.system + ' Keep the assessment concise. Use at most 8 key entities and 8 edges. Use short verbatim evidence or null. Write a two-sentence rationale.'
+        : request.system;
       const payload: Record<string, unknown> = {
         model: this.model,
         messages: [
-          { role: 'system', content: request.system },
+          { role: 'system', content: system },
           { role: 'user', content: request.user },
         ],
         temperature: 0,
       };
-      if (jsonMode) {
-        const strictAssessment = request.operation === 'assessment' &&
-          this.name === 'groq' && this.model === 'openai/gpt-oss-20b';
+      if (compact) payload.reasoning_effort = 'low';
+      if (strictAssessment || (this.jsonMode && !retry)) {
         payload.response_format = strictAssessment ? assessmentFormat : { type: 'json_object' };
       }
 

@@ -20,6 +20,7 @@ import type {
 export interface MailRecord {
   mail: CanonicalMail;
   run: ProcessingRunView;
+  previousRun?: ProcessingRunView;
 }
 
 export interface StorageRepo {
@@ -46,6 +47,9 @@ export interface StorageRepo {
 
   /** Ids of mails waiting to be processed, oldest first. */
   claimableMailIds(): string[];
+
+  /** Atomically preserve a completed run and enqueue its replacement. */
+  queueReanalysis(id: string): void;
 
   setStatus(id: string, status: ProcessingStatus): void;
 

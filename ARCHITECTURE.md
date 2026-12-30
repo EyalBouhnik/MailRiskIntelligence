@@ -129,7 +129,7 @@ The [HTTP adapter](server/src/llm/openaiCompat.ts) distinguishes a failure to ge
 
 | Signal | Decision |
 | --- | --- |
-| Groq HTTP 400 with `json_validate_failed` | Treat as failed generation. If a retry remains, repeat the same stage without the provider format hint for that call only. |
+| Groq HTTP 400 with `json_validate_failed` | Treat as failed generation. Use the remaining stage retry. For the strict Groq assessment, keep the schema and request a concise response. Other JSON modes omit the format hint for that call. |
 | Other invalid requests | Stop. Keep the HTTP status and a fixed description for recognized reasons. Discard the raw provider response. |
 | HTTP 429 | Apply the [shared cooldown](#single-worker-rate-control) before further calls. |
 | Unreadable JSON or invalid assessment | Run the local checks on every response. If the stage exhausts its retry, store `invalid_model_output` and withhold the verdict. |
@@ -138,8 +138,17 @@ A valid JSON object can still contain invented references. [Agent B](server/src/
 
 ## Storage and graph
 
-Four tables — `mails`, `processing_runs` (1:1 with mails), `entities`,
-`relationships` — with foreign keys and transactions (`server/schema.sql`).
+SQLite stores messages, runs, entities and relationships. A fifth table, `reanalysis_snapshots`, holds one temporary copy of the previous result per active replacement. Startup adds the table to existing databases.
+
+### Re-analysis of completed messages
+
+A separate POST requires a completed assessment and a configured provider. SQLite saves the old result and queues the new run in one write transaction. Active work returns HTTP 409 on a second submission. The list counts the message once under **In progress**. The detail API includes an optional `previousRun` while the replacement is active.
+
+The worker reuses the normal queue and restart recovery. Old graph rows remain intact until a successful replacement transaction swaps the graph and removes the snapshot. On failure the same transaction restores the old verdict, extraction, timestamps and provenance, retains the cumulative attempt count and records the most recent error. The detail view explains why the old result is still displayed.
+
+For strict Groq assessments, a generation or validation failure with a retry left keeps the schema and the same input. The retry requests low reasoning effort, a short rationale and up to eight key entities and eight relationships. This may omit secondary connections. The local validators and one-retry budget still apply.
+
+### Graph integrity
 
 Validated agent payloads are stored verbatim as JSON *and* normalised into entity and
 relationship tables: the JSON is the record, the tables are the query index the graph
@@ -155,7 +164,7 @@ which is the worse failure for a risk tool. Full rules in the contract freeze, �
 ## API
 
 `GET /api/health`, `GET /api/mails`, `GET /api/mails/:id`, `POST /api/mails`
-(JSON paste or multipart upload, `202`), `POST /api/mails/:id/retry`, `GET /api/graph`.
+(JSON paste or multipart upload, `202`), `POST /api/mails/:id/retry` for failed or unassessed mail and `POST /api/mails/:id/reanalyze` for completed mail. Both POST actions return HTTP 202 on acceptance. The optional aggregate graph endpoint is disabled.
 
 One error envelope everywhere: `{ error: { code, message, retryable, details? } }`,
 with user-safe messages that never leak provider payloads, keys or stack traces. No

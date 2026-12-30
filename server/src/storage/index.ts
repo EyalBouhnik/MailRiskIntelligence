@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import {
   CanonicalMailSchema, EntityTypeSchema, ExtractionResultSchema, MailDetailResponseSchema, MailSummarySchema,
-  PipelineErrorSchema, ProcessingStatusSchema, ProvenanceSchema, RiskAssessmentSchema,
+  PipelineErrorSchema, ProcessingRunViewSchema, ProcessingStatusSchema, ProvenanceSchema, RiskAssessmentSchema,
   StoredEntitySchema, StoredRelationshipSchema, normalizeRiskCandidate,
   type CanonicalMail, type ExtractionResult, type MailSummary, type PipelineError,
   type ProcessingStatus, type Provenance, type RiskAssessment,
@@ -98,7 +98,8 @@ class SqliteStorage implements StorageRepo {
 
   getMail(id: string): MailRecord | null {
     const row = this.db.prepare(`
-      SELECT m.*, r.* FROM mails m JOIN processing_runs r ON m.id=r.mail_id WHERE m.id=?
+      SELECT m.*, r.*, s.run_json AS previous_run FROM mails m JOIN processing_runs r ON m.id=r.mail_id
+      LEFT JOIN reanalysis_snapshots s ON s.mail_id=m.id WHERE m.id=?
     `).get(id);
     if (!row) return null;
     return MailDetailResponseSchema.parse({
@@ -107,6 +108,7 @@ class SqliteStorage implements StorageRepo {
         sentAt: row.sent_at, subject: row.subject, body: row.body, receivedAt: row.received_at,
         attachments: decode(row.attachments_json), truncated: Boolean(row.truncated),
       },
+      previousRun: decode(row.previous_run) ?? undefined,
       run: {
         status: row.status, attempts: row.attempts, startedAt: row.started_at, finishedAt: row.finished_at,
         extraction: decode(row.extraction_json), risk: decode(row.risk_json),
@@ -123,22 +125,40 @@ class SqliteStorage implements StorageRepo {
     });
   }
 
+  queueReanalysis(id: string): void {
+    this.transaction(() => {
+      const record = this.getMail(id);
+      if (!record) throw new AppError('not_found', 'Message not found.');
+      if (record.run.status !== 'completed' || !record.run.risk) {
+        throw new AppError('conflict', 'Only a completed analysis can be replaced.');
+      }
+      this.db.prepare('INSERT INTO reanalysis_snapshots (mail_id, run_json) VALUES (?, ?)')
+        .run(id, JSON.stringify({ ...record.run, error: null }));
+      // Existing graph rows stay intact until saveAssessment commits a replacement.
+      this.resetForQueue(id);
+    });
+  }
+
+  private resetForQueue(id: string): void {
+    this.db.prepare(`
+      UPDATE processing_runs SET status='queued', started_at=NULL, finished_at=NULL,
+        extraction_json=NULL, risk_json=NULL, risk_level=NULL, ${clearError},
+        mode=NULL, provider=NULL, model=NULL, prompt_version=NULL, contract_version=NULL
+      WHERE mail_id=?
+    `).run(id);
+  }
+
   setStatus(id: string, status: ProcessingStatus): void {
     if (status !== 'queued') {
       this.db.prepare('UPDATE processing_runs SET status=? WHERE mail_id=?').run(status, id);
       return;
     }
-    // Manual retry replaces the run, retaining its attempt counter. The conditional
-    // update is also the claim, so two callers cannot both enqueue an active job.
     this.transaction(() => {
-      const result = this.db.prepare(`
-        UPDATE processing_runs SET status='queued', started_at=NULL, finished_at=NULL,
-          extraction_json=NULL, risk_json=NULL, risk_level=NULL, ${clearError},
-          mode=NULL, provider=NULL, model=NULL, prompt_version=NULL, contract_version=NULL
-        WHERE mail_id=? AND status IN ('completed','failed','unassessed')
-      `).run(id);
-      if (!result.changes) throw new AppError('conflict', 'This message is already being processed.');
-      this.clearGraph(id);
+      const current = this.getStatus(id);
+      if (current !== 'failed' && current !== 'unassessed') {
+        throw new AppError('conflict', 'Only failed or unassessed messages can be retried.');
+      }
+      this.resetForQueue(id);
     });
   }
 
@@ -208,12 +228,28 @@ class SqliteStorage implements StorageRepo {
           ${clearError}, ${provenanceColumns} WHERE mail_id=?
       `).run(JSON.stringify(risk), risk.level, new Date().toISOString(), ...provenanceValues(provenance), id);
       if (!result.changes) throw new Error('Missing processing run.');
+      this.db.prepare('DELETE FROM reanalysis_snapshots WHERE mail_id=?').run(id);
     });
   }
 
   private finishWithoutRisk(id: string, status: 'failed' | 'unassessed', error: PipelineError, provenance: Provenance): void {
     const e = PipelineErrorSchema.parse(error);
     this.transaction(() => {
+      const snapshot = this.db.prepare('SELECT run_json FROM reanalysis_snapshots WHERE mail_id=?').get(id);
+      if (snapshot) {
+        const old = ProcessingRunViewSchema.parse(decode(snapshot.run_json));
+        if (!old.risk || !old.provenance) throw new Error('Invalid saved assessment.');
+        // Keep the cumulative attempt count and report the latest failure separately.
+        this.db.prepare(`
+          UPDATE processing_runs SET status='completed', extraction_json=?, risk_json=?, risk_level=?,
+            started_at=?, finished_at=?, ${provenanceColumns},
+            error_stage=?, error_code=?, error_message=?, error_retryable=? WHERE mail_id=?
+        `).run(JSON.stringify(old.extraction), JSON.stringify(old.risk), old.risk.level,
+          old.startedAt, old.finishedAt, ...provenanceValues(old.provenance),
+          e.stage, e.code, e.message, Number(e.retryable), id);
+        this.db.prepare('DELETE FROM reanalysis_snapshots WHERE mail_id=?').run(id);
+        return;
+      }
       this.clearGraph(id);
       this.db.prepare(`
         UPDATE processing_runs SET status=?, risk_json=NULL, risk_level=NULL, finished_at=?,

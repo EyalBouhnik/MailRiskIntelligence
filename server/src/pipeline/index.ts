@@ -306,8 +306,11 @@ class MailPipeline implements Pipeline, PipelineRunner {
       }, this.requestTimeoutMs);
 
       try {
-        const provider = lastError instanceof JsonGenerationError && this.provider instanceof OpenAICompatProvider
-          ? this.provider.withoutJsonMode()
+        const retryGeneration = lastError instanceof JsonGenerationError ||
+          (lastError instanceof InvalidModelOutputError && lastError.stage === 'assessment' &&
+            this.provider.name === 'groq' && this.provider.model === 'openai/gpt-oss-20b');
+        const provider = retryGeneration && this.provider instanceof OpenAICompatProvider
+          ? this.provider.forGenerationRetry()
           : this.provider;
         return await fn(provider, attemptController.signal);
       } catch (error) {

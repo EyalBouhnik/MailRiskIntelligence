@@ -276,6 +276,42 @@ describe('email detail', () => {
   });
 });
 
+describe('re-analysis', () => {
+  const post = 'POST /api/mails/T001/reanalyze';
+  it('requires confirmation and keeps the old assessment visible until replacement', async () => {
+    server.put(makeDetail(RUNS.completed));
+    await open('#/mail/T001');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+    try {
+      await click(button(/^re-analyze$/i));
+      expect(server.count(post)).toBe(0);
+      server.overrides.set(post, () => {
+        server.put({ ...makeDetail(RUNS.queued), previousRun: RUNS.completed });
+        return accepted('T001');
+      });
+      await click(button(/^re-analyze$/i));
+      expect(server.count(post)).toBe(1);
+      expect(screen.getByText('Re-analysis in progress')).toBeInTheDocument();
+      expect(card('Risk assessment').getByText('High risk')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /re-analyze/i })).toBeNull();
+      server.put(makeDetail({ ...RUNS.completed, risk: { ...RUNS.completed.risk, level: 'low' } }));
+      await flush(POLL_INTERVAL_MS);
+      expect(card('Risk assessment').getByText('Low risk')).toBeInTheDocument();
+      expect(button(/^re-analyze$/i)).toBeEnabled();
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it('explains a failed replacement and displays the previous verdict', async () => {
+    server.put(makeDetail({ ...RUNS.completed, error: RUNS.failedAfterExtraction.error }));
+    await open('#/mail/T001');
+    expect(screen.getByRole('alert')).toHaveTextContent('Re-analysis failed');
+    expect(card('Risk assessment').getByText('High risk')).toBeInTheDocument();
+    expect(button(/^re-analyze$/i)).toBeEnabled();
+  });
+});
+
 describe('retry', () => {
   it('keeps the extraction visible after a failure and follows a retry to completion', async () => {
     server.put(makeDetail(RUNS.failedAfterExtraction));

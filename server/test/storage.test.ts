@@ -135,11 +135,48 @@ describe('SQLite storage', () => {
     db.saveExtraction(id, extraction);
     db.saveAssessment(id, assessment, provenance);
     expect(db.getMail(id)?.run.attempts).toBe(2);
-    db.setStatus(id, 'queued');
+    expect(() => db.setStatus(id, 'queued')).toThrow();
+    db.queueReanalysis(id);
     expect(db.listAllEntities()).toEqual([]);
     expect(db.listMailSummaries()[0]).toMatchObject({ riskLevel: null, riskTags: [] });
     db.saveAssessment(id, assessment, provenance);
     expect(db.listAllRelationships()).toHaveLength(1);
+  });
+
+  it('retains the last successful run through restart, a failed replacement and recovery', () => {
+    const id = insert('Repeat');
+    db.markRunStarted(id, provenance);
+    db.saveExtraction(id, extraction);
+    db.saveAssessment(id, assessment, provenance);
+    const saved = db.getMail(id)!.run;
+    db.queueReanalysis(id);
+    expect(() => db.queueReanalysis(id)).toThrow();
+    const next = { ...provenance, model: 'replacement' };
+    db.markRunStarted(id, next);
+    db.setStatus(id, 'assessing');
+    db.saveExtraction(id, { ...extraction, summary: 'Pending' });
+    db.close();
+    db = createStorage(path);
+    db.migrate();
+    expect(db.requeueInterruptedRuns()).toBe(1);
+    expect(db.getMail(id)).toMatchObject({ previousRun: saved, run: { status: 'queued', risk: null } });
+    const error = { stage: 'assessment', code: 'llm_timeout', message: 'Timeout', retryable: true } as const;
+    db.saveFailure(id, error, next);
+    expect(db.getMail(id)!.run).toEqual({ ...saved, attempts: 2, error });
+    expect(db.getMail(id)!.previousRun).toBeUndefined();
+    db.queueReanalysis(id);
+    db.saveUnassessed(id, { ...error, stage: 'extraction' }, next);
+    expect(db.getMail(id)!.run.risk).toEqual(assessment);
+    db.queueReanalysis(id);
+    db.markRunStarted(id, next);
+    db.saveExtraction(id, { ...extraction, summary: 'Updated' });
+    db.saveAssessment(id, { ...assessment, level: 'medium' }, next);
+    expect(db.getMail(id)!.run).toMatchObject({
+      risk: { level: 'medium' }, extraction: { summary: 'Updated' }, error: null, provenance: next,
+    });
+    expect(db.listAllRelationships()).toHaveLength(1);
+    expect(db.listAllEntities()).toHaveLength(2);
+    expect(db.getMail(id)!.previousRun).toBeUndefined();
   });
 
   it('resolves reused local IDs per mail and rejects another mail’s endpoint', () => {

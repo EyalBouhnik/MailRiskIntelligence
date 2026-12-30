@@ -187,7 +187,7 @@ Each handoff costs time. I decided to agree on shared TypeScript contracts befor
 | 5. Contract freeze | Reviewed | Phase 0 (98137ec) includes shared DTOs, ports, SQL and UI stubs. Claude reported a successful build and nine tests. ChatGPT separately exercised the SQL schema in memory. |
 | 6. Assign implementation tasks | Complete | I created three worktrees from the same commit and sent each agent its own prompt. |
 | 7. Parallel development | Complete | BE-1 `c3913ce`, FE-1 `1b8829c` and BE-2 `e54ecea` integrated. |
-| 8. Integration and tests | In progress | Nine live verdicts. E009 completed on retry. E004 still needs verification. See the [invoice investigation](#invoice-assessment-investigation-2026-12-30). |
+| 8. Integration and tests | Complete | All ten sample emails received live assessments across the initial run and retries. See the [invoice investigation](#invoice-assessment-investigation-2026-12-30). |
 | 9. Submission | Planned | Verify clean setup, review the evidence and report actual focused time. |
 
 ### Where I intervened
@@ -329,8 +329,12 @@ I queried the local API. E004 and E009 both had a saved extraction and an assess
 
 I shared a screenshot showing E004 still failed on its fourth run. A read-only diagnostic using the stored extraction confirmed Groq rejected the strict schema request with HTTP 400 and `json_validate_failed`. A second diagnostic kept the schema, requested low reasoning effort and asked for a shorter response. It returned HTTP 200 and passed local validation with six entities, three relationships and a low risk level. The diagnostic did not write to SQLite. The changed payment destination warrants human review regardless of the model's verdict. The effect of each request change in isolation is unknown.
 
-ChatGPT applied that compact request to the existing retry for strict assessments. The initial request remains unchanged. A complete live run of E004 with the integrated retry still needs confirmation.
+ChatGPT applied that compact request to the existing retry for strict assessments. The initial request remains unchanged.
 
 I requested a **Re-analyze** action for completed messages. ChatGPT added confirmation, a dedicated endpoint and a temporary SQLite snapshot to preserve the previous assessment through failure or restart. Failed messages continue to use **Retry analysis**. The feature processes only the selected message.
 
 The build and 130 tests passed (90 server, 40 web). Chromium checks with simulated provider responses exercised cancellation, a failed replacement at 320 pixels and a successful replacement at 1366 pixels. The failed run kept the prior extraction and graph. The successful run used the compact retry and replaced the verdict. Separate tests covered duplicate requests and reopening SQLite during re-analysis.
+
+**Live verification.** After the update, I retried E004 in the app. Groq returned a medium-risk assessment for invoice NS-4471. The rationale flagged the change in bank details for a $47,300 payment and recommended independent verification. The earlier invoice NS-4188 had a low-risk assessment. Each result came from the individual email and its attachment text. The app did not compare messages automatically.
+
+All ten supplied messages now had verdicts across the initial run and retries (five high, two medium, two low and one with no risk found). A separate uploaded message was still being re-analyzed and was excluded from those counts. The UI confirmed that the previous result remained visible while queued. The final screen confirms the E004 verdict but does not identify which internal attempt produced it.

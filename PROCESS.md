@@ -128,3 +128,11 @@ I pushed the backend and inbox branches separately for ChatGPT to review against
 - Map malformed or oversized JSON in the application middleware to 400/413 without logging request bodies. The router tests alone cannot verify errors raised before the router.
 - Review manual retries. The API accepts a completed run even though the UI offers retry only after failure or no assessment. Requeuing currently clears the previous result and graph before replacement. Decide whether to reject completed retries or preserve the last successful result.
 - Both agent logs mention the same npm audit summary, including two critical advisories. Check runtime dependency exposure separately. No dependency changes or fixes are claimed here.
+
+### Inbox and API integration (2026-12-30)
+
+After the review, I asked ChatGPT to proceed with integration. It combined the Groq configuration, BE-1 and FE-1 on `integration/inbox-api` while BE-2 was pending. Commit `2974135` seeds the mailbox after recovery, maps invalid and oversized JSON to safe errors, and rejects attempts to retry an already completed assessment with HTTP 409. This protects the stored result and graph from being cleared by a retry. The UI offers retries for failed or unassessed messages.
+
+- The build and type checking passed. The combined test run passed 28 server tests and 35 web tests. The React smoke test emitted act warnings.
+- ChatGPT started the server twice with the same temporary SQLite database and no API key. Both starts returned ten seed messages. Chromium loaded the UI through Vite against the real API, displayed the E004 attachment and text, and showed no horizontal page overflow at 1366 and 320 pixels. Pasting a message opened its details and brought the API count to eleven.
+- The AI worker was still a stub in this build. The check did not exercise extraction, risk assessment or graph generation. A runtime-only npm audit reported five high-severity package entries and zero critical entries. Dependency remediation remains open.

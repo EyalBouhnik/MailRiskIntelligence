@@ -118,3 +118,13 @@ Two integration checks emerged from review. The SQLite schema accepts an edge be
 My first Groq chat request returned HTTP 404 (`model_not_found`). I checked the effective `LLM_MODEL` and queried the models endpoint with the same credentials. The list returned HTTP 200 and omitted `llama-3.3-70b-versatile`. It included `openai/gpt-oss-20b` and `openai/gpt-oss-120b`. This isolated the issue to model availability for this configuration. A successful model-list request does not verify generation.
 
 I set LLM_MODEL to `openai/gpt-oss-20b` locally and repeated the direct Node fetch request to Groq's chat completions endpoint. The response was HTTP 200 with the requested text, `STARGO CONNECTION SUCCESSFUL`. This verifies a live text completion with the integration credentials. The request bypassed our application. Structured responses, the agent chain, storage and the UI remain to be tested together.
+
+### Pre-integration code review (2026-12-30)
+
+I pushed the backend and inbox branches separately for ChatGPT to review against the shared contracts while the pipeline was still in development. The review covered BE-1 at `c3913ce` and FE-1 at `1b8829c`. The agents reported 27 server tests and 35 web tests passing in separate checkouts. The frontend browser check used a stub API. ChatGPT inspected code and test sources without rerunning those suites.
+
+- The backend resolves graph endpoints within a single message. It includes a regression test for reused IDs. The frontend distinguishes an unavailable assessment from a completed assessment of level none.
+- At integration, call seedMailbox after recovery and before the worker starts. Check that restarting still yields exactly ten seed messages.
+- Map malformed or oversized JSON in the application middleware to 400/413 without logging request bodies. The router tests alone cannot verify errors raised before the router.
+- Review manual retries. The API accepts a completed run even though the UI offers retry only after failure or no assessment. Requeuing currently clears the previous result and graph before replacement. Decide whether to reject completed retries or preserve the last successful result.
+- Both agent logs mention the same npm audit summary, including two critical advisories. Check runtime dependency exposure separately. No dependency changes or fixes are claimed here.

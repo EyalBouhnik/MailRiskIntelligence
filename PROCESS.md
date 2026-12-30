@@ -35,11 +35,11 @@ Record commands, actual outputs or concise result, commit, and known failures.
 | --- | --- | --- | --- |
 | Initial planning and review | Dec 24 ~23:19 to Dec 25 ~00:09 | Pending confirmation | First task upload to pause gives an observed window of about 50 minutes. I did not start a stopwatch. Exclude any unattended intervals before counting focused minutes. |
 | Break | Dec 25 ~00:09 to Dec 30 ~09:16 | 0 min | Excluded the full break, including unattended Claude Code activity. |
-| Contract review and follow-up | Dec 30 ~09:16 onward | In progress | At resume, GitHub main still pointed to 95a1c44. The local Phase 0 result has yet to be verified. |
+| Contract review and follow-up | Dec 30 ~09:16 onward | In progress | At resume, GitHub main still pointed to 95a1c44. I subsequently pushed Phase 0 for review as 98137ec. |
 
 I count overlapping focused intervals once and track unattended agent runtime separately. The first session's elapsed window is an estimate. I will verify focused time before reporting the total.
 
-The [implementation handoff](docs/IMPLEMENTATION_HANDOFF.md) was prepared by ChatGPT during the pause. It contains draft prompts and a verification checklist. Distribution and execution remain pending review of the actual scaffold.
+The [implementation handoff](docs/IMPLEMENTATION_HANDOFF.md) was prepared by ChatGPT during the pause. ChatGPT revised the assignments after reviewing the scaffold. I used these instructions to start three development sessions.
 
 ## Architecture review and handoff (2026-12-24 to 2026-12-25)
 
@@ -57,9 +57,9 @@ Each handoff costs time. I decided to agree on shared TypeScript contracts befor
 | 2. Repository | Complete | I created an isolated repository and pushed the initial planning commit `95a1c44` to the private GitHub repository. |
 | 3. Initial design | Complete | ChatGPT drafted the architecture and work plan. I asked for a separate review before coding. |
 | 4. Architecture review | Complete | Claude Code returned an architecture review. I shared it with ChatGPT for a second review and sent the revised instructions to Claude. |
-| 5. Contract freeze | In progress | I authorized the scaffold, shared contracts and verification. I still need to review the resulting files and build output. |
-| 6. Assign implementation tasks | Planned | Confirm ownership against the agreed contracts and issue the individual prompts. |
-| 7. Parallel development | Planned | Record each agent's prompt, changes, checks and unresolved issues at handoff. |
+| 5. Contract freeze | Reviewed | Phase 0 (98137ec) includes shared DTOs, ports, SQL and UI stubs. Claude reported a successful build and nine tests. ChatGPT separately exercised the SQL schema in memory. |
+| 6. Assign implementation tasks | Complete | I created three worktrees from the same commit and sent each agent its own prompt. |
+| 7. Parallel development | In progress | Awaiting individual commits, test evidence and blockers before integration. |
 | 8. Integration and tests | Planned | Check a complete email flow and a failure of Agent B after a successful extraction. |
 | 9. Submission | Planned | Verify clean setup, review the evidence and report actual focused time. |
 
@@ -100,3 +100,15 @@ The implementation assignments describe the plan at this checkpoint. Each handof
 ### Scope decision (2026-12-30)
 
 I chose to finish as soon as the required workflow, failure handling, responsive UI, tests and submission documents are ready. The suggested 5–6 hours are a planning guide. We will report actual focused time even if we finish early. I will prioritize issues that block integration or affect the accuracy of a risk assessment. The aggregate graph and optional recording can follow if they add value without delaying delivery.
+
+### Starting the three implementation sessions (2026-12-30)
+
+I kept the original checkout available for integration. I assigned each session a separate branch, fixed file ownership and instructed the agents to test and commit locally without pushing or merging.
+
+| Role | Tool and model shown at dispatch | Branch | Expected handoff log |
+| --- | --- | --- | --- |
+| BE-1 | Codex Desktop, GPT-6.3 Astra High | `feature/ingestion-api` | `docs/process/be-1.md` |
+| BE-2 | Antigravity, Gemini Helium High | `feature/ai-pipeline` | `docs/process/be-2.md` |
+| FE-1 | Claude Code, Opus 5.6 | `feature/inbox` | `docs/process/fe-1.md` |
+
+Two integration checks emerged from review. The SQLite schema accepts an edge between existing entities from different messages. BE-1 must resolve endpoints within a single mail and test rejection of foreign IDs. Also, the example environment leaves LLM_API_KEY empty while the Phase 0 validator accepts only a missing or nonempty key. The integration owner should handle blank keys as missing and verify that both configurations start safely with no risk score. No live provider result has been verified at this point.

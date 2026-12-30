@@ -136,3 +136,7 @@ After the review, I asked ChatGPT to proceed with integration. It combined the G
 - The build and type checking passed. The combined test run passed 28 server tests and 35 web tests. The React smoke test emitted act warnings.
 - ChatGPT started the server twice with the same temporary SQLite database and no API key. Both starts returned ten seed messages. Chromium loaded the UI through Vite against the real API, displayed the E004 attachment and text, and showed no horizontal page overflow at 1366 and 320 pixels. Pasting a message opened its details and brought the API count to eleven.
 - The AI worker was still a stub in this build. The check did not exercise extraction, risk assessment or graph generation. A runtime-only npm audit reported five high-severity package entries and zero critical entries. Dependency remediation remains open.
+
+### Human-in-the-loop approval for the AI pipeline (2026-12-30)
+
+I checked each agent’s Git worktree using `git status -sb` and `git log -1 --oneline`. Across two checks, `feature/ai-pipeline` still pointed to `98137ec` and listed the same five modified or untracked files. ChatGPT flagged the unchanged status and suggested checking Antigravity. I opened the session, confirmed that Gemini was waiting for my approval, approved the pending action and saw work resume. The Git checks helped me spot a possible delay. The agent session showed me what needed attention.

@@ -343,3 +343,13 @@ All ten supplied messages now had verdicts across the initial run and retries (f
 I asked ChatGPT to check the deliverables and prepare a source archive. It compared the tracked files with the integrated GitHub branch and checked the contents for credentials and personal messages. I reviewed the working sessions and estimated my focused time at about four hours. The sample mailbox contains only the ten supplied fictional messages.
 
 I exported only the ten completed seed runs. ChatGPT converted the validated extraction and assessment objects into the existing fixture format, keyed by the current prompts and inputs. These are the saved results from the live runs, not raw provider transcripts. A replay check compared all twenty outputs with the export. The review setup uses a separate database and requires explicit fixture mode. New mail without a matching recording stays unassessed.
+
+### Product walkthrough
+
+[Watch the demo on Google Drive](https://drive.google.com/file/d/18StRw5vqG5dAPxEfOJDm-ML7F8gdqF5K/view?usp=sharing) · [Jump to the chapter list](README.md#product-walkthrough)
+
+I asked ChatGPT to show the product in use, including the controls, risk findings, message details and mobile flow. The recording uses the built application and a separate in-memory SQLite database. It replays the saved Groq responses and controls the timing of each stage so viewers can read the progress indicators. No new model requests were made for the recording.
+
+The recording starts with nine sample messages. The original E001 message is uploaded as an EML file for the tenth. The recording setup checks that the parsed content matches the sample and that the timestamps refer to the same instant before mapping the normalized EML date to the same recorded extraction. This extra mapping is confined to the recording. The distribution uses the ten original seed inputs. Captions, pointer highlights, camera movement and chapter markers were added for clarity.
+
+I reviewed the 3 minute 29 second walkthrough and shared it on Google Drive. The README links to the video and provides chapter times. The source checkout includes the replay data and does not require a video download.

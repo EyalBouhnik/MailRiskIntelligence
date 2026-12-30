@@ -2,7 +2,28 @@
 
 Review a mailbox for potential compliance risks. Select a message to compare its original text with extracted facts, the risk rationale and relationships between people, companies and accounts. The app seeds ten fictional messages on first launch. Paste a message or upload a TXT, EML or text PDF (up to 2 MiB).
 
-Select a summary card to filter the inbox. Select it again or use **Clear filter** to see all messages. Counts always cover the full mailbox. **Without assessment** includes failed analyses so you can find messages that need review. On phones, open a message and go back to the same filtered list. The check mark identifies the active filter without relying on color.
+## Product walkthrough
+
+[Watch the demo on Google Drive (3 min 29 s)](https://drive.google.com/file/d/18StRw5vqG5dAPxEfOJDm-ML7F8gdqF5K/view?usp=sharing) · [Run the examples locally](#try-the-ten-examples-without-an-api-key)
+
+The video uses English captions and has no audio. It shows the running application with recorded Groq results for the ten fictional emails. The walkthrough starts with nine messages and adds the tenth as an EML upload. A fresh installation loads all ten automatically.
+
+<details>
+<summary>Video chapters</summary>
+
+| Time | What to look for |
+| --- | --- |
+| 00:05 | Filter the inbox by risk. |
+| 00:18 | Check a change of bank account against the attached invoice. |
+| 00:47 | Inspect extracted facts and the supporting text. |
+| 01:09 | Follow relationships between the sender, recipient and accounts. |
+| 01:21 | Compare the earlier invoice manually. |
+| 01:43 | Upload an EML and watch extraction and assessment. |
+| 02:11 | Review a confidential wire request and a password reset warning. |
+| 02:43 | Re-analyze a message while keeping the previous result visible. |
+| 03:00 | Use the filters and detail view on a phone-sized screen. |
+
+</details>
 
 ## Try the ten examples without an API key
 
@@ -16,6 +37,8 @@ DATABASE_PATH=./data/review.sqlite
 Run `npm ci` and `npm run dev`, then open [the inbox](http://localhost:5173). Each result shows **Recorded response**. These are validated outputs from Groq for the fictional seed emails. Both agents run through the ordinary pipeline with recorded responses. Unmatched messages remain unassessed. For new messages, choose a live provider below and restart with a separate database path.
 
 For a quick walkthrough, select **Medium risk** and open invoice **NS-4471**. Compare the payment change in the original attachment with the extracted account and relationship evidence. Then select **Low risk** and open invoice **NS-4188**. The reviewer makes this comparison manually. Each assessment covers one email.
+
+Select a summary card again or use **Clear filter** to see all messages. Counts cover the full mailbox. **Without assessment** includes failed analyses. On phones, use **Inbox** to return to the filtered list.
 
 ## Run locally
 

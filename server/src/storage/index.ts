@@ -142,6 +142,16 @@ class SqliteStorage implements StorageRepo {
     });
   }
 
+  // Explicit offline recovery. Never replay personal uploads, completed results or other errors.
+  requeueRateLimitedSeeds(): number {
+    return Number(this.db.prepare(`
+      UPDATE processing_runs SET status='queued', started_at=NULL, finished_at=NULL,
+        ${clearError}
+      WHERE status='failed' AND error_code='llm_rate_limited' AND provider='groq'
+        AND mail_id IN (SELECT id FROM mails WHERE source='seed')
+    `).run().changes);
+  }
+
   requeueInterruptedRuns(): number {
     return Number(this.db.prepare(`
       UPDATE processing_runs SET status='queued', started_at=NULL
@@ -249,6 +259,6 @@ class SqliteStorage implements StorageRepo {
   }
 }
 
-export function createStorage(databasePath: string): StorageRepo {
+export function createStorage(databasePath: string): StorageRepo & Pick<SqliteStorage, 'requeueRateLimitedSeeds'> {
   return new SqliteStorage(new DatabaseSync(databasePath));
 }

@@ -34,8 +34,11 @@ import {
   executeExtractionAgent,
   executeRiskAgent,
 } from '../agents/index.js';
+import { RateLimitError } from '../llm/rateLimitError.js';
 
 export interface PipelineOptions {
+  /** Minimum spacing between request starts on the single worker. */
+  minIntervalMs?: number;
   /** Overrides LLM_MAX_RETRIES (defaults to frozen contract value: 1). */
   maxRetries?: number;
   /** Overrides LLM_REQUEST_TIMEOUT_MS per attempt (defaults to 30_000 ms). */
@@ -88,11 +91,13 @@ function mapErrorToPipelineError(stage: ProcessingStage, error: unknown): Pipeli
             retryable: true,
           };
         }
-        if (lower.includes('rate limit')) {
+        if (error instanceof RateLimitError || lower.includes('rate limit')) {
           return {
             stage,
             code: 'llm_rate_limited',
-            message: 'LLM rate limit reached. Please retry shortly.',
+            message: error instanceof RateLimitError && error.resumeAt > Date.now()
+              ? 'LLM rate limit reached. Retry after ' + new Date(error.resumeAt).toISOString() + '.'
+              : 'LLM rate limit reached. Please retry shortly.',
             retryable: true,
           };
         }
@@ -181,6 +186,8 @@ class MailPipeline implements Pipeline, PipelineRunner {
   private readonly maxRetryAfterMs: number;
   private readonly sleepFn: (ms: number, signal: AbortSignal) => Promise<void>;
 
+  private readonly minIntervalMs: number;
+  private nextRequestAt = 0;
   private running = false;
   private stopping = false;
   private busy = false;
@@ -193,6 +200,7 @@ class MailPipeline implements Pipeline, PipelineRunner {
     private readonly provider: LlmProvider,
     options: PipelineOptions = {},
   ) {
+    this.minIntervalMs = options.minIntervalMs ?? 0;
     this.maxRetries = options.maxRetries ?? LLM_MAX_RETRIES;
     this.requestTimeoutMs = options.requestTimeoutMs ?? LLM_REQUEST_TIMEOUT_MS;
     this.maxRetryAfterMs = options.maxRetryAfterMs ?? LLM_MAX_RETRY_AFTER_MS;
@@ -268,6 +276,17 @@ class MailPipeline implements Pipeline, PipelineRunner {
     let lastError: unknown;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      // Wait outside the request timeout. Both stages and subsequent mails share this gate.
+      const waitMs = this.nextRequestAt - Date.now();
+      if (waitMs > 120_000) {
+        // Do not block the worker for hours or call the provider before its deadline.
+        throw new RateLimitError(this.nextRequestAt, null);
+      }
+      if (waitMs > 0) await this.sleepFn(waitMs, this.shutdownController.signal);
+      if (this.stopping || this.shutdownController.signal.aborted) {
+        throw new LlmError('transient', 'LLM request was aborted.');
+      }
+      this.nextRequestAt = Date.now() + this.minIntervalMs;
       const attemptController = new AbortController();
       let timedOut = false;
 
@@ -282,9 +301,6 @@ class MailPipeline implements Pipeline, PipelineRunner {
       }, this.requestTimeoutMs);
 
       try {
-        if (this.stopping || this.shutdownController.signal.aborted) {
-          throw new LlmError('transient', 'LLM request was aborted.');
-        }
         return await fn(attemptController.signal);
       } catch (error) {
         // Normalize a pipeline-level timeout into a transient timeout LlmError.
@@ -292,6 +308,11 @@ class MailPipeline implements Pipeline, PipelineRunner {
           lastError = new LlmError('transient', 'LLM request timed out.', null, { cause: error });
         } else {
           lastError = error;
+        }
+
+        // A final 429 must also slow down the next message, even when this one is out of retries.
+        if (lastError instanceof RateLimitError) {
+          this.nextRequestAt = Math.max(this.nextRequestAt, lastError.resumeAt);
         }
 
         const canRetry =
@@ -304,6 +325,7 @@ class MailPipeline implements Pipeline, PipelineRunner {
           throw lastError;
         }
 
+        if (lastError instanceof RateLimitError) continue;
         if (lastError instanceof LlmError && lastError.retryAfterMs !== null) {
           const delayMs = Math.min(Math.max(0, lastError.retryAfterMs), this.maxRetryAfterMs);
           if (delayMs > 0) {

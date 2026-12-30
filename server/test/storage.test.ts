@@ -9,7 +9,6 @@ import {
 import { fromPastedText, seedMailbox } from '../src/ingestion/index.js';
 import { createStorage } from '../src/storage/index.js';
 import { canonicalKey } from '../src/storage/canonicalKey.js';
-import type { StorageRepo } from '../src/ports/index.js';
 
 const seedFile = fileURLToPath(new URL('../../data/mock_mailbox_data.json', import.meta.url));
 const provenance: Provenance = {
@@ -29,7 +28,7 @@ const assessment: RiskAssessment = {
 };
 
 describe('SQLite storage', () => {
-  let db: StorageRepo;
+  let db: ReturnType<typeof createStorage>;
   let directory: string;
   let path: string;
 
@@ -50,6 +49,27 @@ describe('SQLite storage', () => {
     db.insertMail(mail);
     return mail.id;
   }
+
+  it('requeues only Groq-throttled seeds once, preserving finished work and uploaded data', () => {
+    seedMailbox(db, seedFile);
+    const groq = { ...provenance, provider: 'groq', mode: 'llm' } as const;
+    const limited = { stage: 'assessment', code: 'llm_rate_limited', message: 'Wait', retryable: true } as const;
+    db.saveAssessment('E001', assessment, groq);
+    const completed = db.getMail('E001');
+    db.saveExtraction('E002', extraction);
+    db.saveFailure('E002', limited, groq);
+    db.saveFailure('E003', { ...limited, code: 'invalid_model_output' }, groq);
+    db.saveFailure('E004', limited, { ...groq, provider: 'ollama' });
+    const pasted = fromPastedText('User-provided content');
+    db.insertMail(pasted);
+    db.saveFailure(pasted.id, limited, groq);
+
+    expect(db.requeueRateLimitedSeeds()).toBe(1);
+    expect(db.requeueRateLimitedSeeds()).toBe(0);
+    expect(db.getMail('E001')).toEqual(completed);
+    expect(db.getMail('E002')!.run).toMatchObject({ status: 'queued', extraction, error: null });
+    for (const id of ['E003', 'E004', pasted.id]) expect(db.getStatus(id)).toBe('failed');
+  });
 
   it('seeds twice without duplicates or resetting existing runs, preserving E004 evidence', () => {
     seedMailbox(db, seedFile);

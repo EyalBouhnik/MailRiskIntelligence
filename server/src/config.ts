@@ -26,6 +26,7 @@ const EnvSchema = z.object({
    */
   LLM_PROVIDER: z.enum(['groq', 'ollama', 'fixture', 'off']).default('groq'),
   LLM_BASE_URL: z.string().url().optional(),
+  GROQ_MIN_INTERVAL_MS: z.coerce.number().int().min(0).max(120_000).default(15_000),
   LLM_MODEL: z.string().min(1).default('openai/gpt-oss-20b'),
   LLM_API_KEY: z.string().optional().transform((key) => key?.trim() || undefined),
 
@@ -56,6 +57,7 @@ export const config = {
   seedFile: resolve(REPO_ROOT, env.SEED_FILE),
   fixtureFile: resolve(REPO_ROOT, env.FIXTURE_FILE),
   llm: {
+    minIntervalMs: env.LLM_PROVIDER === 'groq' ? env.GROQ_MIN_INTERVAL_MS : 0,
     provider: env.LLM_PROVIDER,
     baseUrl: env.LLM_BASE_URL ?? DEFAULT_BASE_URLS[env.LLM_PROVIDER] ?? null,
     model: env.LLM_MODEL,

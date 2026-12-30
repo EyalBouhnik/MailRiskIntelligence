@@ -12,6 +12,7 @@ import {
 } from '@mri/contracts';
 import type { LlmProvider, LlmRequest, LlmResponse } from '../ports/index.js';
 import { LlmError } from '../ports/index.js';
+import { RateLimitError } from './rateLimitError.js';
 
 export interface OpenAICompatProviderOptions {
   name: string;
@@ -285,7 +286,9 @@ export class OpenAICompatProvider implements LlmProvider {
     }
     if (status === 429) {
       await releaseBody();
-      throw new LlmError('transient', 'LLM rate limit reached.', retryAfterMs);
+      const hint = parseRetryAfterMs(response.headers.get('retry-after'), 86_400_000);
+      const cooldown = hint && hint > 0 ? hint + 1000 : 60_000;
+      throw new RateLimitError(Date.now() + cooldown, retryAfterMs);
     }
     if (status >= 500) {
       await releaseBody();

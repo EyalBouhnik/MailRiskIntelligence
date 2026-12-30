@@ -149,3 +149,9 @@ auth, per the brief; README documents local-only use.
 See [docs/CONTRACT_FREEZE.md §11](docs/CONTRACT_FREEZE.md). Ten core checks gate the
 graph bonus; the README will state what was actually tested, including whether a live
 provider call was ever made.
+
+## Single-worker rate control
+
+The TypeScript `MailPipeline` in `server/src/pipeline/index.ts` runs inside the Express server. The entry point constructs it with the storage adapter, provider and call interval. Its serial drain loop prevents overlap, while a separate deadline limits how often calls start. The two stages share that deadline. On a 429, the transport preserves a provider-wide cooldown even when the individual stage has exhausted its one retry. The generic five-second retry delay cap still applies to ordinary transient failures. Waiting for capacity precedes the per-request timeout and stops on shutdown.
+
+The deadline is process-local. A deployment with multiple workers would need a shared limiter. Use the explicit recovery command in the README for previously throttled seed messages.

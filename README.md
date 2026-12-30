@@ -26,6 +26,12 @@ Copy `.env.example` to `.env` in the repository root if you do not have one. Kee
 
 The live provider receives message and attachment text for extraction, then the structured extraction for assessment. Use sample data only. On a fresh database, the ten seed messages normally require twenty model calls. Model availability and rate limits vary. If you first ran without a key, restart with the key and use **Retry analysis** on an unassessed message. To try a fresh mailbox without deleting previous results, set `DATABASE_PATH` to a new file under `./data/`.
 
+### Recover from a Groq rate limit
+
+Stop the development server, run `npm run retry:limited`, then run `npm run dev`. The recovery command prints each sample ID, run status, stage and error code. It only requeues failed Groq seed runs marked `llm_rate_limited`. It makes no model requests itself. The next startup processes those runs through both stages. Existing completed results, other errors and user-added messages are untouched by this command.
+
+Groq calls start at least 15 seconds apart by default. To tune this interval, set `GROQ_MIN_INTERVAL_MS` in `.env`. On HTTP 429 the worker pauses across both stages and across messages. It waits for the provider's retry delay plus a one-second margin, or a minute without a usable hint. Delays over two minutes return a rate-limit error with a UTC retry time, keeping the app responsive. Wait until that time before restarting because the cooldown lives in memory.
+
 ## How it works
 
 - React and TypeScript use custom hooks for inbox and detail requests. Plain CSS with shared design tokens keeps the two layouts consistent without a UI framework.

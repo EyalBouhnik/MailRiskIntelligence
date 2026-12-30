@@ -278,3 +278,11 @@ The review prompted two runtime changes in `4f40e6d`. The local Ollama adapter o
 - ChatGPT ran the application against a temporary local HTTP server that supplied controlled model responses. Ten emails produced twenty calls in A/B order. Restarting preserved the results and relationships with no additional calls. Paste, TXT, EML and a text PDF all reached the pipeline.
 - Invalid extraction stopped before B. A dangling relationship from B failed after one retry, preserved the extraction and stored no graph rows. In Chromium, keyboard selection, message detail, visible risk text and paste worked. The checked layouts had no horizontal overflow at 320 and 1366 pixels. A separate run started without a key.
 - These checks exercise integration and error handling. The quality of model output on the supplied emails still needs a live run. No simulated responses were saved as reviewer fixtures.
+
+### Live Groq run and throttling (2026-12-30)
+
+I started the integrated application locally with Groq and `openai/gpt-oss-20b`. The inbox showed ten sample messages, two assessments (high and low), eight without a verdict and zero in progress. The selected message reported a rate limit during extraction. The screenshots confirm that cause for one message. The other error codes still need checking.
+
+I asked where orchestration happens and who wrote it. Claude Code scaffolded the interfaces. Gemini implemented `MailPipeline` in BE-2. ChatGPT traced the first live failure to the request scheduling path. The serial worker had no gap between calls and its generic retry delay was capped at five seconds. The integration fix spaces Groq call starts by 15 seconds by default and carries a provider cooldown across stages and emails. The interval is configurable. A separate recovery command prints sample statuses and requeues only Groq rate-limit failures on the seeded mailbox.
+
+ChatGPT ran the build and 111 tests (76 server, 35 web). A local HTTP simulation reproduced two completed and eight throttled messages. The recovery command requeued eight on its first invocation and zero on its second. With the simulated limit lifted and pacing shortened for testing, sixteen calls processed the remaining eight messages. The original two results were unchanged. Live recovery remains to be verified on my machine.

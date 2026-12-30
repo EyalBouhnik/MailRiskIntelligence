@@ -7,6 +7,7 @@ import type {
   Provenance,
   RiskAssessment,
 } from '@mri/contracts';
+import { OpenAICompatProvider } from '../src/llm/openaiCompat.js';
 import { createPipeline } from '../src/pipeline/index.js';
 import { LlmError, type LlmProvider, type LlmRequest, type LlmResponse, type MailRecord, type StorageRepo } from '../src/ports/index.js';
 
@@ -353,6 +354,50 @@ describe('pipeline orchestrator', () => {
       retryable: true,
     });
     expect(counts()).toEqual({ extractionCalls: 2, assessmentCalls: 0, totalCalls: 2 });
+  });
+
+  it('paces both stages, honors a long 429 and carries the final cooldown to the next mail', async () => {
+    vi.useFakeTimers();
+    try {
+      const { storage, records } = createFakeStorage([makeMail('E001'), makeMail('E002')]);
+      const starts: number[] = [];
+      const start = Date.now();
+      const fetchFn = vi.fn<typeof fetch>(async () => {
+        starts.push(Date.now() - start);
+        if (starts.length === 1) return new Response(null, { status: 429, headers: { 'retry-after': '42' } });
+        if (starts.length === 2) return new Response(null, { status: 429 });
+        const value = starts.length === 3 ? sampleExtraction : sampleAssessment;
+        return Response.json({ choices: [{ message: { content: JSON.stringify(value) } }] });
+      });
+      const provider = new OpenAICompatProvider({ name: 'groq', baseUrl: 'http://test.invalid', model: 'test', fetchFn });
+      const pipeline = createPipeline(storage, provider, { minIntervalMs: 15_000 });
+      const first = pipeline.processOne('E001');
+      await vi.advanceTimersByTimeAsync(43_000);
+      await first;
+      expect(records.get('E001')!.run.error?.code).toBe('llm_rate_limited');
+      const second = pipeline.processOne('E002');
+      await vi.advanceTimersByTimeAsync(75_000);
+      await second;
+      expect(starts).toEqual([0, 43_000, 103_000, 118_000]);
+      expect(records.get('E002')!.run.status).toBe('completed');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('avoids additional requests when a provider asks for an hours-long cooldown', async () => {
+    const { storage, records } = createFakeStorage([makeMail('E001'), makeMail('E002')]);
+    const fetchFn = vi.fn<typeof fetch>(async () =>
+      new Response(null, { status: 429, headers: { 'retry-after': '3600' } }));
+    const provider = new OpenAICompatProvider({ name: 'groq', baseUrl: 'http://test.invalid', model: 'test', fetchFn });
+    const pipeline = createPipeline(storage, provider);
+    await pipeline.processOne('E001');
+    await pipeline.processOne('E002');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    for (const record of records.values()) {
+      expect(record.run.status).toBe('failed');
+      expect(record.run.error?.code).toBe('llm_rate_limited');
+    }
   });
 
   it('honours capped Retry-After on 429 throttling and succeeds on retry', async () => {

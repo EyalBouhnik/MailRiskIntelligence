@@ -24,7 +24,7 @@ function main(): void {
   seedMailbox(storage, config.seedFile);
 
   const provider = createLlmProvider();
-  const pipeline = createPipeline(storage, provider);
+  const pipeline = createPipeline(storage, provider, { minIntervalMs: config.llm.minIntervalMs });
 
   const app = createApp({ storage, pipeline, provider });
 

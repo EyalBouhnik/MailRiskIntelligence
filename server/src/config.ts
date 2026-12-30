@@ -26,8 +26,8 @@ const EnvSchema = z.object({
    */
   LLM_PROVIDER: z.enum(['groq', 'ollama', 'fixture', 'off']).default('groq'),
   LLM_BASE_URL: z.string().url().optional(),
-  LLM_MODEL: z.string().min(1).default('llama-3.3-70b-versatile'),
-  LLM_API_KEY: z.string().min(1).optional(),
+  LLM_MODEL: z.string().min(1).default('openai/gpt-oss-20b'),
+  LLM_API_KEY: z.string().optional().transform((key) => key?.trim() || undefined),
 
   DATABASE_PATH: z.string().default('./data/mail-risk.sqlite'),
   SEED_FILE: z.string().default('./data/mock_mailbox_data.json'),

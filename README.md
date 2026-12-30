@@ -1,7 +1,46 @@
-# Mail Risk Intelligence — starter workspace
+# Mail Risk Intelligence
 
-**Status:** planning only; not a runnable application or final submission yet.
+Review a mailbox for potential compliance risks. Select a message to compare its original text with extracted facts, the risk rationale and relationships between people, companies and accounts. The app seeds ten fictional messages on first launch. Paste a message or upload a TXT, EML or text PDF (up to 2 MiB).
 
-Read the task brief in docs/, proposed ARCHITECTURE.md, PLAN.md, AGENTS.md and living PROCESS.md. The supplied mailbox fixture is in data/. After approving the initial design, initialize the repo and perform the first agent handoff in PLAN.md. Complete this README with verified setup and run instructions, architecture, limitations, tests, actual focused time and tradeoffs before submission.
+## Run locally
 
-The candidate role description is not copied into this starter repository. Keep interview materials private and review what may be included in the eventual submission.
+Use Node.js 24 with npm. Run these commands from the repository root.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [the inbox](http://localhost:5173). Vite proxies requests to [the API](http://localhost:3001/api/health). The default SQLite file is `data/mail-risk.sqlite`. With no key, the inbox and uploads work and messages show **Not assessed**. This means the system has no risk verdict.
+
+### Choose a model before startup
+
+Copy `.env.example` to `.env` in the repository root if you do not have one. Keep credentials out of Git. Restart after changes.
+
+| Mode | Settings and behavior |
+| --- | --- |
+| Groq | Set `LLM_PROVIDER=groq` and `LLM_API_KEY` to a free-tier key. The default model is `openai/gpt-oss-20b`. Change `LLM_MODEL` if your account offers a different compatible model. |
+| Local | Run Ollama locally and set `LLM_PROVIDER=ollama` and `LLM_MODEL` to an installed chat model with JSON support. The default API base is `http://localhost:11434/v1`. |
+| Disabled | Set `LLM_PROVIDER=off` to skip model calls. |
+| Recorded responses | `LLM_PROVIDER=fixture` requires matching recordings in `data/llm_fixtures.json`. This branch has no recordings. Missing entries stay unassessed. |
+
+The live provider receives message and attachment text for extraction, then the structured extraction for assessment. Use sample data only. On a fresh database, the ten seed messages normally require twenty model calls. Model availability and rate limits vary. If you first ran without a key, restart with the key and use **Retry analysis** on an unassessed message. To try a fresh mailbox without deleting previous results, set `DATABASE_PATH` to a new file under `./data/`.
+
+## How it works
+
+- React and TypeScript use custom hooks for inbox and detail requests. Plain CSS with shared design tokens keeps the two layouts consistent without a UI framework.
+- Express normalizes inputs into one mail format. A transaction inserts both the message and its queued run. The server responds with HTTP 202. The inbox polls every two seconds while work is active.
+- A single worker reads queued messages from SQLite. Agent A extracts facts from untrusted email text. The worker validates and saves them before Agent B assesses risk and builds a message-level graph. Zod checks the API and model outputs, including relationship endpoints.
+- A stage gets one retry for a transient error or invalid output. Each model request has a 30-second timeout. If B fails, the extraction remains available. Restarting requeues interrupted work. Completed assessments are protected against accidental retries.
+- The storage interface keeps SQL out of the API and agents. A local database and serial worker simplify setup for this mailbox size. Multiple worker processes would require coordinated job claims.
+
+## Verification and limitations
+
+```sh
+npm test
+npm run build
+```
+
+The build type-checks all workspaces and bundles the web app. Tests use controlled model responses. See [PROCESS.md](PROCESS.md) for the agent handoffs, time accounting and which checks ran. [ARCHITECTURE.md](ARCHITECTURE.md) covers the design decisions.
+
+This is a local review tool. Human reviewers should check evidence before acting. It has no authentication, OCR or cross-mail graph. With more time, I would evaluate extraction accuracy against labelled examples, address dependency advisories, and add a cross-mail graph with conservative identity matching.

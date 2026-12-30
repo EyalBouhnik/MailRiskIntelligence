@@ -50,12 +50,12 @@ contract freeze §11 pass, and it is the first thing cut if anything slips.
       workspaces scaffolded; dependencies installed and verified; shared Zod contracts,
       SQLite schema, port interfaces and stubs written; `.env.example` added; file
       ownership fixed; scaffold typechecks, tests pass, builds and boots.
-- [ ] **Phase 1 — BE-1:** ingestion (seed/paste/txt/pdf/eml), SQLite `StorageRepo`,
+- [x] **Phase 1 — BE-1:** ingestion (seed/paste/txt/pdf/eml), SQLite `StorageRepo`,
       idempotent seeding, REST handlers, parser and storage tests.
-- [ ] **Phase 2 — BE-2:** provider adapter, fixture provider, JSON salvage, both agent
+- [x] **Phase 2 — BE-2:** provider adapter, fixture provider, JSON salvage, both agent
       prompts, pipeline orchestration with bounded retry and recoverable states,
       deterministic failure-path tests.
-- [ ] **Phase 3 — FE-1:** inbox, detail view, entities/relationships panel, paste/upload
+- [x] **Phase 3 — FE-1:** inbox, detail view, entities/relationships panel, paste/upload
       form, loading/empty/error states, responsive down to 320px, keyboard and focus.
 - [ ] **Phase 4 — candidate:** integrate, run the ten acceptance checks, live Groq smoke
       test once the key is in place, record `data/llm_fixtures.json` from that real run.

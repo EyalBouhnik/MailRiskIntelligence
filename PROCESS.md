@@ -109,7 +109,7 @@ than a crash.
 | 2026-12-24 ~23:45–23:52 JST | Claude Code (Claude Opus 5), Lead Architect role | Candidate prompt quoted in full above; derived from the "First agent handoff" prompt in PLAN.md | Read all planning docs, brief and fixture; no code written. Created `docs/ARCHITECTURE_REVIEW.md` (7 gaps, 6 simplifications, 6 ranked risks, frozen contracts, ownership table, revised plan, 14-test minimum). Appended this PROCESS.md entry. | **Approved 2026-12-25** with six refinements; one substantive correction (partial account numbers must never be a merge key) | `docs/ARCHITECTURE_REVIEW.md`; read-only tool calls only; `node -v` = v24.19.0, `npm -v` = 11.17.0 |
 | 2026-12-25 ~00:00–00:35 JST | Claude Code (Claude Opus 5), Lead Architect role | Candidate approval message: "Architecture review approved with the following decisions and adjustments… Proceed with Phase 0: Contract Freeze and Scaffolding… Stop after Phase 0" | Phase 0 scaffold complete: workspaces, contracts, schema, ports, stubs, config, tokens, `.env.example`, `docs/CONTRACT_FREEZE.md`; ARCHITECTURE.md → v0.2 (approved); PLAN.md rewritten with split time accounting. No business logic, agents, ingestion or UI features. | Pending — presented for review | `npm run typecheck` clean across 3 workspaces; `npm test` 9 passed; `npm run build` 144 kB bundle; server booted and `/api/health` returned `configured:false`, stub route returned the frozen error envelope, unknown route returned 404 |
 
-For each substantial handoff capture the actual prompt or exported agent plan, assigned scope, decisions/changes, how output was checked, and any corrective follow-up. Store long logs in docs/process/ if useful; redact keys and sensitive data.
+Implementation logs include [BE-1](docs/process/be-1.md), [BE-2](docs/process/be-2.md) and [FE-1](docs/process/fe-1.md).
 
 ## Decision log
 | Decision | Alternatives | Reason / tradeoff | Approved by / when |
@@ -130,7 +130,7 @@ For each substantial handoff capture the actual prompt or exported agent plan, a
 | Vitest 3 instead of Vitest 2 | Stay on Vitest 2 | Forced during Phase 0 verification: Vitest 2.1.9 installs a nested Vite 5 that structurally conflicts with Vite 6 | Architect, 2026-12-25 |
 
 ## Test evidence
-Record commands, actual outputs or concise result, commit, and known failures.
+The initial checks below cover the scaffold. The final section records integration checks.
 
 - 2026-12-24, architecture review session: **no tests exist and none were run.** No scaffold, dependency install, build, typecheck or LLM call has happened. The only commands executed were read-only inspection (`find`, `cat`, `wc`, `git log`) and version checks (`node -v` → v24.19.0, `npm -v` → 11.17.0) on Windows 11 / PowerShell with a Git Bash tool available.
 
@@ -151,23 +151,130 @@ Record commands, actual outputs or concise result, commit, and known failures.
   all rejected; `" High "` normalises to a valid level; a missing level is **not**
   invented; `unassessed` is terminal.
 
-  **No LLM call has been made. No live provider has been exercised.** Nothing in the
-  pipeline, ingestion, storage or UI is implemented yet.
+  At the end of Phase 0, the application still used stubs and had made no live LLM calls.
 
 ## Actual time spent
 
-Two separate numbers, per the candidate's instruction — see "Two different clocks" in
-PLAN.md. **Candidate focused time** is the honest answer to the brief's question.
-**Agent execution time** is aggregate model wall-clock; it is largely parallel, so it is
-neither a substitute for the candidate figure nor additive to it.
+The Phase 0 log estimated about 42 minutes of agent execution (7 for review and 35 for scaffolding). Some ran unattended. This figure is separate from my focused time.
+**Session 2 started on 2026-12-30 at approximately 09:16 (Asia/Jerusalem).** I resumed work at the contract review step.
 
-| Session | Date | Window | Candidate focused | Agent execution | Notes |
-| --- | --- | --- | ---: | ---: | --- |
-| Initial planning with ChatGPT | 2026-12-24 | — | Not measured | Not measured | Starter package and proposed architecture, before this repo's first commit |
-| Architecture review (Claude Code) | 2026-12-24 | ~23:45–23:52 JST | Not measured (reading/approval) | ~7 min | Review only; no implementation |
-| Phase 0 contract freeze + scaffold (Claude Code) | 2026-12-25 | ~00:00–00:35 JST | Not measured (approval message + this review) | ~35 min | Includes dependency install, two fix cycles and scaffold verification |
-| **Running total** | | | **not yet measured** | **≈ 42 min** | |
+| Session | Local time | Candidate time | Notes |
+| --- | --- | --- | --- |
+| Initial planning and review | Dec 24 ~23:19 to Dec 25 ~00:09 | Pending confirmation | First task upload to pause gives an observed window of about 50 minutes. I did not start a stopwatch. Exclude any unattended intervals before counting focused minutes. |
+| Break | Dec 25 ~00:09 to Dec 30 ~09:16 | 0 min | Excluded the full break, including unattended Claude Code activity. |
+| Contract review and follow-up | Dec 30 ~09:16 onward | In progress | At resume, GitHub main still pointed to 95a1c44. I subsequently pushed Phase 0 for review as 98137ec. |
 
-Candidate focused time is not yet measured for any session. Only measured values will
-appear in the README; unmeasured sessions will be stated as unmeasured rather than
-estimated.
+I count overlapping focused intervals once and track unattended agent runtime separately. The first session's elapsed window is an estimate. I will verify focused time before reporting the total.
+
+The [implementation handoff](docs/IMPLEMENTATION_HANDOFF.md) was prepared by ChatGPT during the pause. ChatGPT revised the assignments after reviewing the scaffold. I used these instructions to start three development sessions.
+
+## Architecture review and handoff (2026-12-24 to 2026-12-25)
+
+### Why I chose multiple coding agents
+
+I could have completed the assignment with one or two models. I chose to use several so I could show how I coordinate independent contributions, review one model's proposal with another, and take responsibility for the integrated result. The brief leaves the number of coding models to me. The two agents required inside the application have separate jobs: extracting facts and assessing risk.
+
+Each handoff costs time. I decided to agree on shared TypeScript contracts before parallel implementation, assign each module a single owner, and use separate Git worktrees for concurrent changes. I will judge the approach by whether the components work together and how much rework the handoffs require.
+
+### Workflow status
+
+| Step | Status | Evidence or next check |
+| --- | --- | --- |
+| 1. Requirements | Complete | I confirmed the full-stack/pipeline track and reviewed the brief and ten sample emails with ChatGPT. |
+| 2. Repository | Complete | I created an isolated repository and pushed the initial planning commit `95a1c44` to the private GitHub repository. |
+| 3. Initial design | Complete | ChatGPT drafted the architecture and work plan. I asked for a separate review before coding. |
+| 4. Architecture review | Complete | Claude Code returned an architecture review. I shared it with ChatGPT for a second review and sent the revised instructions to Claude. |
+| 5. Contract freeze | Reviewed | Phase 0 (98137ec) includes shared DTOs, ports, SQL and UI stubs. Claude reported a successful build and nine tests. ChatGPT separately exercised the SQL schema in memory. |
+| 6. Assign implementation tasks | Complete | I created three worktrees from the same commit and sent each agent its own prompt. |
+| 7. Parallel development | Complete | BE-1 `c3913ce`, FE-1 `1b8829c` and BE-2 `e54ecea` integrated. |
+| 8. Integration and tests | In progress | Integrated tests passed with a local model stub. Live Groq run pending. |
+| 9. Submission | Planned | Verify clean setup, review the evidence and report actual focused time. |
+
+### Where I intervened
+
+My first instruction to Claude Code included this constraint:
+
+> Review the proposed architecture critically against the assignment requirements, evaluation criteria, and 5–6 hour time box.
+>
+> Identify gaps, risks, unnecessary complexity, and improvements. Propose clear module boundaries, shared contracts, and an implementation plan suitable for multiple coding agents working in parallel.
+>
+> Do not implement any application code yet.
+
+After the review, I sent Claude a narrower implementation scope. These are excerpts from the follow-up prompt:
+
+> - Fixture mode must be explicitly enabled and clearly labeled. Never fabricate analysis for new emails.
+> - Prefer strict JSON parsing before controlled recovery.
+> - Never merge entities using partial account numbers.
+> - Preserve valid Agent A output when Agent B fails.
+
+These choices affect what a reviewer sees. For example, if extraction succeeds and risk analysis times out, the original message and extracted facts should remain visible. The UI must distinguish an unavailable assessment from a successful assessment with risk level `none`.
+
+I also asked Claude to correct the schedule. The proposed phase estimates add up to 420 minutes if run sequentially. That estimate is separate from my actual focused time, which remains to be recorded.
+
+### Agreed division of work
+
+| Owner | Responsibility |
+| --- | --- |
+| Candidate | Approve scope, review contracts, resolve disagreements and verify the integrated product |
+| ChatGPT Astra | Review design decisions and consolidate the process record from evidence |
+| Claude Code, architecture session | Define shared interfaces, scaffold the project and coordinate integration |
+| Codex | Implement ingestion, persistence and the HTTP API |
+| Antigravity | Implement the LLM adapter, extraction, risk analysis and failure handling |
+| Claude Code, separate frontend session | Implement responsive inbox and detail views, then the optional graph if time allows |
+
+The implementation assignments describe the plan at this checkpoint. Each handoff will record what actually ran and any changes to these responsibilities.
+
+### Scope decision (2026-12-30)
+
+I chose to finish as soon as the required workflow, failure handling, responsive UI, tests and submission documents are ready. The suggested 5–6 hours are a planning guide. We will report actual focused time even if we finish early. I will prioritize issues that block integration or affect the accuracy of a risk assessment. The aggregate graph and optional recording can follow if they add value without delaying delivery.
+
+### Starting the three implementation sessions (2026-12-30)
+
+I kept the original checkout available for integration. I assigned each session a separate branch, fixed file ownership and instructed the agents to test and commit locally without pushing or merging.
+
+| Role | Tool and model shown at dispatch | Branch | Expected handoff log |
+| --- | --- | --- | --- |
+| BE-1 | Codex Desktop, GPT-6.3 Astra High | `feature/ingestion-api` | `docs/process/be-1.md` |
+| BE-2 | Antigravity, Gemini Helium High | `feature/ai-pipeline` | `docs/process/be-2.md` |
+| FE-1 | Claude Code, Opus 5.6 | `feature/inbox` | `docs/process/fe-1.md` |
+
+Two integration checks emerged from review. The SQLite schema accepts an edge between existing entities from different messages. BE-1 must resolve endpoints within a single mail and test rejection of foreign IDs. Also, the example environment leaves LLM_API_KEY empty while the Phase 0 validator accepts only a missing or nonempty key. The integration owner should handle blank keys as missing and verify that both configurations start safely with no risk score. No live provider result has been verified at this point.
+
+### Live provider preflight (2026-12-30)
+
+My first Groq chat request returned HTTP 404 (`model_not_found`). I checked the effective `LLM_MODEL` and queried the models endpoint with the same credentials. The list returned HTTP 200 and omitted `llama-3.3-70b-versatile`. It included `openai/gpt-oss-20b` and `openai/gpt-oss-120b`. This isolated the issue to model availability for this configuration. A successful model-list request does not verify generation.
+
+I set LLM_MODEL to `openai/gpt-oss-20b` locally and repeated the direct Node fetch request to Groq's chat completions endpoint. The response was HTTP 200 with the requested text, `STARGO CONNECTION SUCCESSFUL`. This verifies a live text completion with the integration credentials. The request bypassed our application. Structured responses, the agent chain, storage and the UI remain to be tested together.
+
+### Pre-integration code review (2026-12-30)
+
+I pushed the backend and inbox branches separately for ChatGPT to review against the shared contracts while the pipeline was still in development. The review covered BE-1 at `c3913ce` and FE-1 at `1b8829c`. The agents reported 27 server tests and 35 web tests passing in separate checkouts. The frontend browser check used a stub API. ChatGPT inspected code and test sources without rerunning those suites.
+
+- The backend resolves graph endpoints within a single message. It includes a regression test for reused IDs. The frontend distinguishes an unavailable assessment from a completed assessment of level none.
+- At integration, call seedMailbox after recovery and before the worker starts. Check that restarting still yields exactly ten seed messages.
+- Map malformed or oversized JSON in the application middleware to 400/413 without logging request bodies. The router tests alone cannot verify errors raised before the router.
+- Review manual retries. The API accepts a completed run even though the UI offers retry only after failure or no assessment. Requeuing currently clears the previous result and graph before replacement. Decide whether to reject completed retries or preserve the last successful result.
+- Both agent logs mention the same npm audit summary, including two critical advisories. Check runtime dependency exposure separately. No dependency changes or fixes are claimed here.
+
+### Inbox and API integration (2026-12-30)
+
+After the review, I asked ChatGPT to proceed with integration. It combined the Groq configuration, BE-1 and FE-1 on `integration/inbox-api` while BE-2 was pending. Commit `2974135` seeds the mailbox after recovery, maps invalid and oversized JSON to safe errors, and rejects attempts to retry an already completed assessment with HTTP 409. This protects the stored result and graph from being cleared by a retry. The UI offers retries for failed or unassessed messages.
+
+- The build and type checking passed. The combined test run passed 28 server tests and 35 web tests. The React smoke test emitted act warnings.
+- ChatGPT started the server twice with the same temporary SQLite database and no API key. Both starts returned ten seed messages. Chromium loaded the UI through Vite against the real API, displayed the E004 attachment and text, and showed no horizontal page overflow at 1366 and 320 pixels. Pasting a message opened its details and brought the API count to eleven.
+- The AI worker was still a stub in this build. The check did not exercise extraction, risk assessment or graph generation. A runtime-only npm audit reported five high-severity package entries and zero critical entries. Dependency remediation remains open.
+
+### Human-in-the-loop approval for the AI pipeline (2026-12-30)
+
+I checked each agent’s Git worktree using `git status -sb` and `git log -1 --oneline`. Across two checks, `feature/ai-pipeline` still pointed to `98137ec` and listed the same five modified or untracked files. ChatGPT flagged the unchanged status and suggested checking Antigravity. I opened the session, confirmed that Gemini was waiting for my approval, approved the pending action and saw work resume. The Git checks helped me spot a possible delay. The agent session showed me what needed attention.
+
+### Pipeline review and integration (2026-12-30)
+
+After I confirmed that Antigravity committed locally, I pushed BE-2 at `e54ecea`. ChatGPT compared the twelve files with the frozen interfaces and combined the branch with the inbox and API (`ce3f2fe`). The first combined run passed 105 tests. Repeating the provider test with a placeholder API key in a local .env exposed a failure. Deleting the environment variable allowed dotenv to reload the key. The test now sets the value to an empty string.
+
+The review prompted two runtime changes in `4f40e6d`. The local Ollama adapter omits Groq credentials even if the environment still contains a key. If saving the extraction throws, the pipeline records a persistence failure and stops before Agent B, provided the failure can still be written. ChatGPT added regression tests and an API integration test backed by an on-disk SQLite database. It also isolated the React shell test from network calls.
+
+- `npm run build` passed, including type checking. `npm test` passed 73 server and 35 web tests with a placeholder key in a temporary .env.
+- ChatGPT ran the application against a temporary local HTTP server that supplied controlled model responses. Ten emails produced twenty calls in A/B order. Restarting preserved the results and relationships with no additional calls. Paste, TXT, EML and a text PDF all reached the pipeline.
+- Invalid extraction stopped before B. A dangling relationship from B failed after one retry, preserved the extraction and stored no graph rows. In Chromium, keyboard selection, message detail, visible risk text and paste worked. The checked layouts had no horizontal overflow at 320 and 1366 pixels. A separate run started without a key.
+- These checks exercise integration and error handling. The quality of model output on the supplied emails still needs a live run. No simulated responses were saved as reviewer fixtures.

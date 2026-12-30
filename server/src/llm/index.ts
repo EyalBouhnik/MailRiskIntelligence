@@ -1,35 +1,67 @@
 /**
- * OWNER: BE-2 (LLM transport). Replace this file wholesale.
+ * OWNER: BE-2 (LLM transport).
  *
- * PHASE 0 STUB - no provider logic.
- *
- * Planned implementation:
- *  - `OpenAICompatProvider`: one fetch-based client. Groq and Ollama are both
- *    OpenAI-compatible, so base URL + model + optional key covers both.
- *  - `FixtureProvider`: replays data/llm_fixtures.json keyed by LlmRequest.fixtureKey.
- *    A MISS MUST throw LlmError('fixture_miss') - it must never synthesise an answer
- *    for a mail it has no recording for. New emails in fixture mode become
- *    `unassessed`, with an honest message.
- *  - `NullProvider`: configured = false; every call throws LlmError('not_configured').
+ * Factory selecting the single active LLM provider from frozen config:
+ *  - `off`     -> NullProvider (`configured: false`)
+ *  - `fixture` -> FixtureProvider (explicit opt-in; misses throw `fixture_miss`)
+ *  - `groq`    -> OpenAICompatProvider when API key is non-blank, else NullProvider
+ *  - `ollama`  -> OpenAICompatProvider (no key required)
  *
  * JSON handling lives in jsonSalvage.ts, not here: a provider returns raw text.
  */
-import type { LlmProvider, LlmRequest, LlmResponse } from '../ports/index.js';
-import { LlmError } from '../ports/index.js';
+import type { LlmProvider } from '../ports/index.js';
 import { config } from '../config.js';
+import { FixtureProvider } from './fixtureProvider.js';
+import { NullProvider } from './nullProvider.js';
+import { OpenAICompatProvider } from './openaiCompat.js';
 
-class NullProvider implements LlmProvider {
-  readonly name = config.llm.provider;
-  readonly model = config.llm.model;
-  readonly mode = 'unavailable' as const;
-  readonly configured = false;
+export { FixtureProvider, FixtureEntrySchema, FixtureFileSchema } from './fixtureProvider.js';
+export type { FixtureEntry, FixtureFile } from './fixtureProvider.js';
+export { NullProvider } from './nullProvider.js';
+export { OpenAICompatProvider, parseRetryAfterMs } from './openaiCompat.js';
+export type { OpenAICompatProviderOptions } from './openaiCompat.js';
+export { parseModelJson, InvalidModelJsonError } from './jsonSalvage.js';
+export type { JsonParseResult } from './jsonSalvage.js';
 
-  async complete(_request: LlmRequest, _signal: AbortSignal): Promise<LlmResponse> {
-    throw new LlmError('not_configured', 'No LLM provider is configured.');
-  }
-}
-
-/** Phase 0: always returns the null provider. BE-2 implements real selection. */
 export function createLlmProvider(): LlmProvider {
-  return new NullProvider();
+  const { provider, baseUrl, model, apiKey, configured } = config.llm;
+
+  if (provider === 'off') {
+    return new NullProvider('off', null, 'LLM processing is disabled (LLM_PROVIDER=off).');
+  }
+
+  if (provider === 'fixture') {
+    return new FixtureProvider(config.fixtureFile);
+  }
+
+  if (provider === 'groq') {
+    const trimmedKey = apiKey?.trim() ?? '';
+    if (!configured || trimmedKey.length === 0 || !baseUrl) {
+      return new NullProvider(
+        'groq',
+        null,
+        'Groq API key is not configured. Set LLM_API_KEY to enable assessment.',
+      );
+    }
+    return new OpenAICompatProvider({
+      name: 'groq',
+      baseUrl,
+      model,
+      apiKey: trimmedKey,
+    });
+  }
+
+  if (provider === 'ollama') {
+    if (!baseUrl) {
+      return new NullProvider('ollama', null, 'Ollama base URL is not configured.');
+    }
+    return new OpenAICompatProvider({
+      name: 'ollama',
+      baseUrl,
+      model,
+      apiKey: apiKey?.trim() || null,
+    });
+  }
+
+  return new NullProvider(String(provider), null, 'No LLM provider is configured.');
 }
